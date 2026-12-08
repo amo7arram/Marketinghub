@@ -569,9 +569,14 @@ export function saveAdvisorBrief(data) {
 export function watchEntities(callback) {
   return onSnapshot(collection(db, ENTITIES_COLLECTION), async snap => {
     if (snap.empty) {
+      // Seed only from a server-confirmed empty list, and with FIXED document ids: if two pages (or two
+      // empty snapshots on one page) seed at the same moment they write the same 5 documents instead of
+      // ten random-id ones. (The old random-id version is how every entity ended up twice.)
+      if (snap.metadata.fromCache) return;
       const seedNames = ["IMC","Makkah","TFC","JP","RSM"];
       await Promise.all(seedNames.map(name =>
-        addDoc(collection(db, ENTITIES_COLLECTION), { name, createdAt: Timestamp.now() })
+        setDoc(doc(db, ENTITIES_COLLECTION, 'seed-' + name.toLowerCase()), { name, createdAt: Timestamp.now() })
+          .catch(() => {}) // a signed-out visitor can't write (admin only) — that is fine, an admin page will seed
       ));
       return; // onSnapshot fires again automatically once the seed writes land
     }
@@ -604,6 +609,43 @@ export async function checkEntityUsage(entityName) {
     promotions: promoSnap.size,
     total: initSnap.size + bdSnap.size + promoSnap.size,
   };
+}
+
+// ── Duplicate entities ───────────────────────────────────────────────────
+// Everything that mentions an entity (activities, leads, requests, BD cards …) stores its NAME,
+// never the entity document's id. So two entity documents with exactly the same name are
+// interchangeable, and merging them is just deleting the extra copies — nothing that refers to
+// the name can break. (deleteEntity() refuses, because the name is "in use" — by both copies.)
+// Names that differ only in spelling/case/spacing ("Makkah" / "makkah ") are NOT merged here: that
+// would mean rewriting every record that uses the other spelling. They are reported instead.
+const entityKey = s => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+// list = [{ id, name, createdAt }]. The kept copy of each group is the oldest (ties: smaller id).
+export function planEntityMerge(list) {
+  const byKey = new Map();
+  (list || []).forEach(e => { const k = entityKey(e.name); if (!k) return; if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(e); });
+  const ms = e => (e.createdAt && e.createdAt.toMillis ? e.createdAt.toMillis() : Number.MAX_SAFE_INTEGER);
+  const groups = [];
+  byKey.forEach(items => {
+    if (items.length < 2) return;
+    const sorted = items.slice().sort((a, b) => ms(a) - ms(b) || String(a.id).localeCompare(String(b.id)));
+    const keep = sorted[0];
+    groups.push({ name: keep.name, keepId: keep.id, removeIds: sorted.slice(1).map(e => e.id), exact: sorted.every(e => e.name === keep.name), names: [...new Set(sorted.map(e => e.name))] });
+  });
+  return { groups, extraCopies: groups.filter(g => g.exact).reduce((n, g) => n + g.removeIds.length, 0) };
+}
+async function readEntityDocs() {
+  const snap = await getDocs(collection(db, ENTITIES_COLLECTION));
+  return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+}
+export async function previewEntityDuplicates() { return planEntityMerge(await readEntityDocs()); }
+// Re-reads the collection first (never trusts a list that may be stale), then deletes the extra
+// copies of every exact-name group. → { merged: groups, removed: documents, skipped: [[names…]] }
+export async function mergeDuplicateEntities() {
+  const plan = planEntityMerge(await readEntityDocs());
+  const exact = plan.groups.filter(g => g.exact);
+  const ids = exact.flatMap(g => g.removeIds);
+  await Promise.all(ids.map(id => deleteDoc(doc(db, ENTITIES_COLLECTION, id))));
+  return { merged: exact.length, removed: ids.length, skipped: plan.groups.filter(g => !g.exact).map(g => g.names) };
 }
 
 export async function deleteEntity(id, name) {

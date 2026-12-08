@@ -1138,6 +1138,7 @@ tr.row-overdue:hover td{background:#FFD6D6}
             <button class="btn btn-primary" onclick="addNewEntity()">+ Add Entity</button>
           </div>
 
+          <div id="entities-dup-banner" style="display:none;align-items:center;gap:12px;flex-wrap:wrap;background:#FFF6E0;border:1px solid #E8C97A;border-radius:var(--radius);padding:10px 14px;margin-bottom:14px;font-size:12px;color:#7A4A00"></div>
           <div id="entities-list" style="display:flex;flex-wrap:wrap;gap:8px"></div>
         </div>
 
@@ -2233,7 +2234,7 @@ import {
   watchAdvisorBrief, saveAdvisorBrief,
   getSentimentStats, setSentimentStats, saveSocialComment, getSocialComment,
   watchTeamMembers, addTeamMember, updateTeamMember, deleteTeamMember, createTeamMemberWithLogin,
-  watchEntities, addEntity, deleteEntity, checkEntityUsage,
+  watchEntities, addEntity, deleteEntity, checkEntityUsage, planEntityMerge, previewEntityDuplicates, mergeDuplicateEntities,
   watchHealthDays, addHealthDay, updateHealthDay, deleteHealthDay, migrateHealthDaysFromInitiatives,
   watchWellspanPackages, addWellspanPackage, updateWellspanPackage, deleteWellspanPackage, WELLSPAN_ITEM_TYPES,
   watchLoyaltyCards, addLoyaltyCard, updateLoyaltyCard, deleteLoyaltyCard, SAMPLE_LOYALTY_CARDS,
@@ -8788,6 +8789,32 @@ window.renderEntitiesSettingsList = function() {
           title="Delete entity" style="width:18px;height:18px;border-radius:50%;border:none;background:var(--border);color:var(--text-3);cursor:pointer;font-size:11px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0">×</button>
       </div>`).join('')
     : '<div style="font-size:12px;color:var(--text-3)">No entities yet — add one above</div>';
+  // Duplicate entities (same name twice) can't be deleted one by one — each is "in use" by the other's name.
+  const banner = document.getElementById('entities-dup-banner');
+  if(banner) {
+    const plan = planEntityMerge(ALL_ENTITIES);
+    if(plan.groups.length) {
+      banner.style.display = 'flex';
+      banner.innerHTML = `<span>⚠ <strong>${plan.groups.length}</strong> entit${plan.groups.length === 1 ? 'y appears' : 'ies appear'} more than once${plan.extraCopies ? ` (${plan.extraCopies} extra cop${plan.extraCopies === 1 ? 'y' : 'ies'})` : ''}.</span><button class="btn btn-sm btn-primary" onclick="mergeEntityDuplicates()">🧹 Merge duplicates</button>`;
+    } else { banner.style.display = 'none'; banner.innerHTML = ''; }
+  }
+}
+
+// Keeps the oldest copy of each duplicated entity and deletes the extra copies. Safe for activities, leads,
+// requests… because they store the entity NAME, not the entity document's id.
+window.mergeEntityDuplicates = async function() {
+  try {
+    const plan = await previewEntityDuplicates(); // fresh read, not the possibly stale screen list
+    const exact = plan.groups.filter(g => g.exact), differ = plan.groups.filter(g => !g.exact);
+    if(!exact.length && !differ.length) { showToast('No duplicate entities found ✓'); return; }
+    let msg = '';
+    if(exact.length) msg += `This will remove ${plan.extraCopies} extra cop${plan.extraCopies === 1 ? 'y' : 'ies'} so each of these entities appears once:\n\n${exact.map(g => `• ${g.name}  (${g.removeIds.length + 1} → 1)`).join('\n')}\n\nThe oldest copy of each is kept. Nothing that uses an entity (activities, leads, requests, BD cards…) is changed — they refer to the entity by name, which stays.`;
+    if(differ.length) msg += `${msg ? '\n\n' : ''}Not touched (spelled differently, e.g. capital letters or spaces — merging those would mean editing the records that use them): ${differ.map(g => g.names.map(n => '"' + n + '"').join(' / ')).join(', ')}.`;
+    if(!exact.length) { alert(msg); return; }
+    if(!confirm(msg + '\n\nProceed?')) return;
+    const r = await mergeDuplicateEntities();
+    showToast(`✓ Merged ${r.merged} entit${r.merged === 1 ? 'y' : 'ies'} — removed ${r.removed} extra cop${r.removed === 1 ? 'y' : 'ies'}`);
+  } catch(e) { showToast('Merge failed: ' + e.message, true); }
 }
 
 window.addNewEntity = async function() {

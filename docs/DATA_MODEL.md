@@ -196,6 +196,10 @@ Admin-manageable list of business entities (hospital branches/brands). Originall
 
 **Deletion is blocked** if any `initiatives`, `bd_cards`, or `promotions` document still references the entity name — enforced in application code via `checkEntityUsage()`, not a database constraint.
 
+**Everything refers to an entity by its `name`, never by this document's id** (activities, leads, requests, BD cards, entity profiles, lead-automation defaults). Two documents with the same name are therefore interchangeable, and a duplicated entity can't be deleted one copy at a time (the name is "in use" by the other copy). Use **Settings → Entities → 🧹 Merge duplicates** (`planEntityMerge()` / `mergeDuplicateEntities()` in `firebase-data.js`): it re-reads the collection, keeps the oldest copy of each exact-name group and deletes the extras. Names that differ only in capitals/spacing are reported, not merged.
+
+**Seeding:** `watchEntities()` seeds the five defaults when the collection is empty (server-confirmed only), using fixed ids `seed-imc`, `seed-makkah`, `seed-tfc`, `seed-jp`, `seed-rsm`. Before 8 Dec 2026 it used random ids, so two simultaneous seeds produced every entity twice.
+
 ---
 
 ## `team_members`
