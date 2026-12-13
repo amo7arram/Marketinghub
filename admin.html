@@ -4059,7 +4059,7 @@ function renderMetricoolSyncStatus() {
 
 window.syncMetricool = async function() {
   if(!METRICOOL_SETTINGS.apiToken || !METRICOOL_SETTINGS.blogId) {
-    showToast('Connect Metricool in Settings first', true); return;
+    showToast(metricoolNotReadyMessage('Connect Metricool in Settings first'), true); return;
   }
   const btn = document.getElementById('metricool-sync-btn');
   const statusEl = document.getElementById('metricool-sync-status');
@@ -4428,7 +4428,7 @@ async function classifySentiment(items, statusEl) {
 
 window.syncCommentSentiment = async function() {
   if(!METRICOOL_SETTINGS.apiToken || !METRICOOL_SETTINGS.blogId) {
-    showToast('Connect Metricool in Settings first', true); return;
+    showToast(metricoolNotReadyMessage('Connect Metricool in Settings first'), true); return;
   }
   if(!ANTHROPIC_API_KEY) {
     showToast('No API key configured — set it in Campaign Generator → AI Setup', true); return;
@@ -8952,10 +8952,20 @@ window.saveApiKey = async function() {
 }
 
 // ── METRICOOL SETUP ──────────────────────────────────────────────────────
+// What to tell the admin when the Metricool token/brand aren't available. A settings document that could
+// not be READ (rules, quota, offline) is a different problem from one that was never saved — say which.
+function metricoolNotReadyMessage(neverSaved) {
+  const e = METRICOOL_SETTINGS && METRICOOL_SETTINGS._readError;
+  return e ? `Could not read the saved Metricool settings (${e}) — reload the page; if it persists check your admin login and Firebase Console → Usage for an exceeded quota`
+           : neverSaved;
+}
 function loadMetricoolSettingsForm() {
   const statusEl = document.getElementById('metricool-setup-status');
   document.getElementById('mc-token-input').value = METRICOOL_SETTINGS.apiToken || '';
-  if(METRICOOL_SETTINGS.apiToken && METRICOOL_SETTINGS.blogId) {
+  if(METRICOOL_SETTINGS._readError) {
+    statusEl.textContent = `⚠ ${metricoolNotReadyMessage('')}`;
+    statusEl.style.color = 'var(--orange)';
+  } else if(METRICOOL_SETTINGS.apiToken && METRICOOL_SETTINGS.blogId) {
     statusEl.textContent = `✓ Connected — ${METRICOOL_SETTINGS.blogLabel || METRICOOL_SETTINGS.blogId}`;
     statusEl.style.color = 'var(--green)';
   } else {
@@ -9019,7 +9029,7 @@ window.copyMetricoolProbe = async function() {
 
 window.runMetricoolAdsProbe = async function() {
   const s = METRICOOL_SETTINGS || {};
-  if(!s.apiToken || !s.blogId) { showToast('Save the Metricool token and brand first', true); return; }
+  if(!s.apiToken || !s.blogId) { showToast(metricoolNotReadyMessage('Save the Metricool token and brand first'), true); return; }
   const btn = document.getElementById('mc-probe-btn'), wrap = document.getElementById('mc-probe-wrap'), ta = document.getElementById('mc-probe-out');
   btn.disabled = true; wrap.style.display = 'block';
   const L = [];
@@ -9122,7 +9132,7 @@ window.runMetricoolAdsProbe = async function() {
     say('\n--- end of report ---');
   } catch(e) { say('\nPROBE STOPPED: ' + e.message); }
   finally { btn.disabled = false; }
-}
+};
 
 // ── METRICOOL ORGANIC METRICS PROBE ──────────────────────────────────────
 // The public dashboard's social numbers sit far below Metricool's own dashboard (the sync only reads
@@ -9134,17 +9144,21 @@ window.runMetricoolAdsProbe = async function() {
 //              honest "unique people", which a sum of daily reach is not
 //   list     = the posts/reels/stories themselves, summed (includes the paid share of boosted posts)
 // Numbers only: no captions, links, ids or names. Read-only GETs through the existing proxy.
-(function presetOrganicProbeMonth() {
+// NOTE: a plain function + call, NOT an "(function(){})()" — the statement before this one is an assignment of a
+// function expression with no trailing semicolon, so a line starting with "(" would have been parsed as a CALL of
+// it: the probe above ran at page load and the rest of the module never executed.
+function presetOrganicProbeMonth() {
   const el = document.getElementById('mc-probe-month');
   if(!el || el.value) return;
   const [y, m] = riyadhTodayIso().split('-').map(Number);
   const d = new Date(Date.UTC(y, m - 2, 1)); // the previous calendar month
   el.value = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
-})();
+}
+presetOrganicProbeMonth();
 
 window.runMetricoolOrganicProbe = async function() {
   const s = METRICOOL_SETTINGS || {};
-  if(!s.apiToken || !s.blogId) { showToast('Save the Metricool token and brand first', true); return; }
+  if(!s.apiToken || !s.blogId) { showToast(metricoolNotReadyMessage('Save the Metricool token and brand first'), true); return; }
   const month = document.getElementById('mc-probe-month').value;
   if(!/^\d{4}-\d{2}$/.test(month)) { showToast('Pick a month first', true); return; }
   const btn = document.getElementById('mc-oprobe-btn'), wrap = document.getElementById('mc-probe-wrap'), ta = document.getElementById('mc-probe-out');

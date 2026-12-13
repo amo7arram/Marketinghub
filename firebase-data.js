@@ -1478,7 +1478,9 @@ export function setMetricoolSettings(data) {
 export function watchMetricoolSettings(callback) {
   return onSnapshot(doc(db, CONFIG, "metricool_settings"),
     snap => callback(snap.exists() ? snap.data() : { apiToken: '', userId: '', blogId: '' }),
-    err => { console.error('watchMetricoolSettings:', err.code); callback({ apiToken: '', userId: '', blogId: '' }); }
+    // A failed READ (permission-denied, resource-exhausted/quota, offline…) must not look like "never connected":
+    // _readError tells the admin page which it is.
+    err => { console.error('watchMetricoolSettings:', err.code); callback({ apiToken: '', userId: '', blogId: '', _readError: err.code || 'error' }); }
   );
 }
 
