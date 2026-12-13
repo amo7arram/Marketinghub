@@ -1372,7 +1372,7 @@ const nvMv = (k,p) => metricoolMonthlyValue(METRICOOL_STATS,k,p);
 const nvLead = (p,f) => (LEAD_STATS && LEAD_STATS.total!=null) ? ((LEAD_STATS.byMonth && LEAD_STATS.byMonth[p] && LEAD_STATS.byMonth[p][f]) || 0) : null;
 const NV_SRC_SOCIAL = 'Synced from Metricool by the marketing team. Counts are for the whole month.';
 const NV_DEFS = {
-  reach:    { label:'Instagram reach', kind:'sum',    get:p=>nvMv('instagram_reach',p),   def:'People reached by our Instagram posts during the month. Reach counts each person once.', src:NV_SRC_SOCIAL },
+  reach:    { label:'Instagram reach', kind:'sum',    get:p=>nvMv('instagram_reach',p),   def:'People reached by our Instagram feed posts, counted per day and added up over the month (someone reached on two days counts twice). It does not include reels or stories, so it is much lower than total views.', src:NV_SRC_SOCIAL },
   video:    { label:'Video views',     kind:'sum',    get:p=>nvSum(nvMv('instagram_reel_views',p),nvMv('tiktok_video_views',p)), def:'Instagram reel views plus TikTok video views.', src:NV_SRC_SOCIAL },
   engage:   { label:'Engagements',     kind:'sum',    get:p=>nvSum(nvMv('instagram_likes',p),nvMv('instagram_comments',p)), def:'Likes and comments on our Instagram posts.', src:NV_SRC_SOCIAL },
   followers:{ label:'Followers',       kind:'last',   get:p=>nvSum(nvLastKnown('instagram_followers',p),nvLastKnown('linkedin_followers',p),nvLastKnown('twitter_followers',p)), def:'Instagram, LinkedIn and X followers combined, as of the end of the month.', src:NV_SRC_SOCIAL },
@@ -1486,7 +1486,7 @@ function nvHero(p) {
 }
 function nvBoard(p) {
   const order = ['reach','video','engage','followers','leads','booked'], mtd = nvIsCurrent(p);
-  const sub = { reach:'Instagram, each person counted once', video:'Instagram reels and TikTok', engage:'Likes and comments', followers:'Instagram, LinkedIn and X', leads:'Live from the Leads CRM', booked:'Of the leads that arrived this month' };
+  const sub = { reach:'Instagram posts, daily reach added up', video:'Instagram reels and TikTok', engage:'Likes and comments', followers:'Instagram, LinkedIn and X', leads:'Live from the Leads CRM', booked:'Of the leads that arrived this month' };
   nvSet('nv-board', order.map(k => { const d = NV_DEFS[k], v = d.get(p);
     return `<button class="nv-cell" type="button" data-nv-cell="${k}"><span class="lab">${d.label}</span><span class="val">${v==null?'—':fmt(v)}</span>${nvDeltaHtml(nvPct(d,p))}${nvSpark(nvMonthsBack(p,6).map(m=>d.get(m)), mtd)}<span class="sub">${sub[k]}</span></button>`; }).join(''));
 }

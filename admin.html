@@ -1345,6 +1345,12 @@ tr.row-overdue:hover td{background:#FFD6D6}
             <div style="font-size:11px;color:var(--text-3);margin-bottom:10px;line-height:1.6">Checks what Metricool actually returns for your Meta Ads, TikTok Ads and Inbox (last 30 days), so the public dashboard can be designed on real data. The report contains campaign names, numbers and conversation <strong>counts</strong> — no message text, no customer names, and no token. Save the token and brand above first.</div>
             <button class="btn btn-sm" id="mc-probe-btn" onclick="runMetricoolAdsProbe()">Run probe (about 20 seconds)</button>
             <button class="btn btn-sm" onclick="copyMetricoolProbe()">Copy report</button>
+            <div style="margin-top:16px;padding-top:12px;border-top:1px dashed var(--border)">
+              <div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:2px">🔍 Organic metrics probe <span style="font-weight:400;font-size:11px;color:var(--text-3)">— diagnostic, read-only</span></div>
+              <div style="font-size:11px;color:var(--text-3);margin-bottom:8px;line-height:1.6">For one month, asks Metricool for views, impressions and reach on every connected network in several different ways (daily series added up, Metricool's own period total, and the list of posts/reels/stories), so we can see which one matches your Metricool dashboard. Numbers only — no captions, links or names. Pick the month you are comparing (e.g. last month) and paste the report back.</div>
+              <input type="month" id="mc-probe-month" class="field-input" style="width:170px;display:inline-block">
+              <button class="btn btn-sm" id="mc-oprobe-btn" onclick="runMetricoolOrganicProbe()">Run organic probe (about a minute)</button>
+            </div>
             <div id="mc-probe-wrap" style="display:none;margin-top:10px"><textarea id="mc-probe-out" readonly style="width:100%;height:340px;font-family:monospace;font-size:11px;padding:8px;border:1px solid var(--border);border-radius:var(--radius)"></textarea></div>
           </div>
         </div>
@@ -9114,6 +9120,160 @@ window.runMetricoolAdsProbe = async function() {
       say(`     started per month: ${Object.entries(months).sort().map(([m, n]) => `${m}: ${n}`).join(' · ') || '—'}; status: ${tally(list.map(x => x.status))}; messages per conversation: ${msgCounts.length ? `min ${Math.min(...msgCounts)} / max ${Math.max(...msgCounts)}` : '—'}`);
     }
     say('\n--- end of report ---');
+  } catch(e) { say('\nPROBE STOPPED: ' + e.message); }
+  finally { btn.disabled = false; }
+}
+
+// ── METRICOOL ORGANIC METRICS PROBE ──────────────────────────────────────
+// The public dashboard's social numbers sit far below Metricool's own dashboard (the sync only reads
+// 9 series: Instagram reach of POSTS only, reel views, TikTok views …). The valid metric/subject
+// combinations come from Metricool's API description; which of them reproduces YOUR dashboard's
+// numbers is what this prints, for one month and every connected network, three ways each:
+//   timeline = the daily series added up (what the sync does today)
+//   total    = Metricool's own period total (/v2/analytics/aggregation) — for reach this is the
+//              honest "unique people", which a sum of daily reach is not
+//   list     = the posts/reels/stories themselves, summed (includes the paid share of boosted posts)
+// Numbers only: no captions, links, ids or names. Read-only GETs through the existing proxy.
+(function presetOrganicProbeMonth() {
+  const el = document.getElementById('mc-probe-month');
+  if(!el || el.value) return;
+  const [y, m] = riyadhTodayIso().split('-').map(Number);
+  const d = new Date(Date.UTC(y, m - 2, 1)); // the previous calendar month
+  el.value = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+})();
+
+window.runMetricoolOrganicProbe = async function() {
+  const s = METRICOOL_SETTINGS || {};
+  if(!s.apiToken || !s.blogId) { showToast('Save the Metricool token and brand first', true); return; }
+  const month = document.getElementById('mc-probe-month').value;
+  if(!/^\d{4}-\d{2}$/.test(month)) { showToast('Pick a month first', true); return; }
+  const btn = document.getElementById('mc-oprobe-btn'), wrap = document.getElementById('mc-probe-wrap'), ta = document.getElementById('mc-probe-out');
+  btn.disabled = true; wrap.style.display = 'block';
+  const L = [];
+  const say = (...a) => { L.push(a.join(' ')); ta.value = L.join('\n'); ta.scrollTop = ta.scrollHeight; };
+  const headers = { 'X-Mc-Auth': s.apiToken, 'Content-Type': 'application/json' };
+  const qs = o => Object.entries(o).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+  const get = async (path, params = {}) => {
+    try {
+      const r = await fetch(`${METRICOOL_API_BASE}${path}?${qs({ userId: s.userId, blogId: s.blogId, ...params })}`, { headers });
+      const text = await r.text(); let json = null; try { json = JSON.parse(text); } catch(e) {}
+      return { ok: r.ok, status: r.status, text, json };
+    } catch(e) { return { ok: false, status: 0, text: String(e.message || e), json: null }; }
+  };
+  const short = (v, n = 150) => { const t = String(v == null ? '' : v).replace(/\s+/g, ' '); return t.length > n ? t.slice(0, n) + '…' : t; };
+  const err = r => `HTTP ${r.status}${r.text ? ' — ' + short(r.text, 110) : ''}`;
+  const fmtN = v => v == null || !Number.isFinite(v) ? '—' : Math.abs(v) >= 100 ? Math.round(v).toLocaleString('en-US') : String(Math.round(v * 100) / 100);
+  const [y, m] = month.split('-').map(Number), lastDay = new Date(y, m, 0).getDate(), mm = String(m).padStart(2, '0');
+  const winOff = { from: `${month}-01T00:00:00+03:00`, to: `${month}-${String(lastDay).padStart(2, '0')}T23:59:59+03:00`, timezone: 'Asia/Riyadh' };
+  const winLocal = { from: `${month}-01T00:00:00`, to: `${month}-${String(lastDay).padStart(2, '0')}T23:59:59`, timezone: 'Asia/Riyadh' };
+  const pool = async (tasks, n = 3) => { const q = tasks.slice(); await Promise.all(Array.from({ length: n }, async () => { while(q.length) await q.shift()(); })); };
+
+  // one metric, both ways → "timeline sum (N days) | total"
+  const metricLine = async (label, network, metric, subject, scope) => {
+    const base = { network, metric, ...(subject ? { subject } : {}), ...(scope ? { scope } : {}) };
+    const [t, a] = await Promise.all([get('/v2/analytics/timelines', { ...base, ...winOff }), get('/v2/analytics/aggregation', { ...base, ...winOff })]);
+    let tl;
+    if(t.ok) { const vals = (t.json && t.json.data && t.json.data[0] && t.json.data[0].values) || []; const nums = vals.map(v => Number(v.value)).filter(Number.isFinite); tl = vals.length ? `${fmtN(nums.reduce((x, z) => x + z, 0))} (${vals.length} days)` : 'no data'; }
+    else tl = `✗ ${err(t)}`;
+    let tot;
+    if(a.ok) { const v = a.json && a.json.data; tot = typeof v === 'number' ? fmtN(v) : (v == null ? 'no data' : short(JSON.stringify(v), 60)); }
+    else tot = `✗ ${err(a)}`;
+    return `  ${label.padEnd(44)} daily-sum ${tl}  |  period total ${tot}`;
+  };
+  const metricBlock = async (title, defs) => { say('\n' + title); const out = []; await pool(defs.map((d, i) => async () => { out[i] = await metricLine(...d); }), 3); out.forEach(l => say(l)); };
+
+  // a list of items → count and the sum of each numeric field asked for (no text fields are read)
+  const listBlock = async (title, path, fields) => {
+    const r = await get(path, winLocal);
+    if(!r.ok) { say(`  ${title}: ✗ ${err(r)}`); return; }
+    const arr = (r.json && r.json.data) || [];
+    const list = Array.isArray(arr) ? arr : [];
+    const sums = {}; fields.forEach(f => { sums[f] = list.reduce((t, x) => t + (Number(x[f]) || 0), 0); });
+    const more = r.json && r.json.page && r.json.page.next ? ' · MORE PAGES EXIST (only the first page is summed)' : '';
+    say(`  ${title}: ${list.length} item(s)${more}`);
+    say('     ' + fields.map(f => `${f} ${fmtN(sums[f])}`).join(' · '));
+    const top = fields.find(f => /views?$|viewcount|impressions(total)?$/i.test(f));
+    if(top && list.length) { const vals = list.map(x => Number(x[top]) || 0).sort((a, b) => b - a); say(`     biggest single item by ${top}: ${fmtN(vals[0])}${vals[1] != null ? `, next ${fmtN(vals[1])}` : ''}`); }
+  };
+
+  try {
+    say(`METRICOOL ORGANIC METRICS PROBE — month ${month} (${winOff.from.slice(0, 10)} → ${winOff.to.slice(0, 10)}, Riyadh time)`);
+    say('How to read: "daily-sum" = daily values added up (the sync does this today); "period total" = Metricool\'s own total for the whole month.');
+
+    say('\n[A] Connected networks');
+    const pr = await get('/admin/simpleProfiles');
+    let on = {};
+    if(pr.ok && Array.isArray(pr.json)) {
+      const p = pr.json.find(x => String(x.id) === String(s.blogId));
+      if(p) {
+        Object.keys(p).filter(k => /instagram|facebook|tiktok|twitter|linkedin|youtube|threads|pinterest|gmb|bluesky|twitch|ads/i.test(k) && !/name|id$|picture|url|token|display/i.test(k)).forEach(k => { on[k] = !!p[k]; });
+        say('  ' + Object.entries(on).map(([k, v]) => `${k}=${v ? 'YES' : 'no'}`).join('  '));
+      } else say('  brand not found in the profile list');
+    } else say('  could not read profiles: ' + err(pr));
+    const has = re => Object.entries(on).some(([k, v]) => v && re.test(k));
+    const ig = has(/^instagram$/i) || !Object.keys(on).length, fb = has(/^facebook$/i) || !Object.keys(on).length, tt = has(/^tiktok$/i) || !Object.keys(on).length;
+
+    if(ig) {
+      await metricBlock('[B] INSTAGRAM — reach, impressions, views (period)', [
+        ['posts · reach (what the page headline uses)', 'instagram', 'reach', 'posts'],
+        ['posts · impressions', 'instagram', 'impressions', 'posts'],
+        ['posts · interactions', 'instagram', 'interactions', 'posts'],
+        ['reels · reach', 'instagram', 'reach', 'reels'],
+        ['reels · impressions', 'instagram', 'impressions', 'reels'],
+        ['reels · videoviews (what the page "views" uses)', 'instagram', 'videoviews', 'reels'],
+        ['reels · interactions', 'instagram', 'interactions', 'reels'],
+        ['stories · reach', 'instagram', 'reach', 'stories'],
+        ['stories · impressions', 'instagram', 'impressions', 'stories'],
+        ['VIEWS by content type · all', 'instagram', 'views', 'media_product_type'],
+        ['VIEWS by content type · scope REEL', 'instagram', 'views', 'media_product_type', 'REEL'],
+        ['VIEWS by content type · scope POST', 'instagram', 'views', 'media_product_type', 'POST'],
+        ['VIEWS by content type · scope STORY', 'instagram', 'views', 'media_product_type', 'STORY'],
+        ['VIEWS by content type · scope AD', 'instagram', 'views', 'media_product_type', 'AD'],
+        ['REACH by content type · all', 'instagram', 'reach', 'media_product_type'],
+        ['REACH by follower type · all', 'instagram', 'reach', 'follow_type'],
+        ['account · followers gained', 'instagram', 'followers_gained', 'account'],
+      ]);
+      say('\n[C] INSTAGRAM — the posts/reels/stories themselves, summed');
+      await listBlock('posts', '/v2/analytics/posts/instagram', ['reach', 'views', 'impressionsTotal', 'impressionsPaid', 'reachPaid', 'videoViewsTotal', 'videoViewsPaid', 'interactions', 'shares', 'saved', 'spend']);
+      await listBlock('reels', '/v2/analytics/reels/instagram', ['reach', 'views', 'impressionsTotal', 'impressionsPaid', 'reachPaid', 'videoViews', 'videoViewsTotal', 'videoViewsPaid', 'interactions', 'shares', 'saved', 'spend']);
+      await listBlock('stories', '/v2/analytics/stories/instagram', ['reach', 'impressions', 'impressionsTotal', 'impressionsPaid', 'reachPaid', 'replies']);
+    }
+    if(fb) {
+      await metricBlock('[D] FACEBOOK — page and posts (period)', [
+        ['page · impressions', 'facebook', 'pageImpressions', 'account'],
+        ['page · page views', 'facebook', 'pageViews', 'account'],
+        ['page · posts impressions', 'facebook', 'page_posts_impressions', 'account'],
+        ['page · follows', 'facebook', 'pageFollows', 'account'],
+        ['posts · impressions', 'facebook', 'impressions', 'posts'],
+        ['posts · unique impressions (reach)', 'facebook', 'impressionsunique', 'posts'],
+        ['posts · interactions', 'facebook', 'interactions', 'posts'],
+        ['reels · plays', 'facebook', 'blue_reels_play_count', 'reels'],
+        ['reels · unique impressions (reach)', 'facebook', 'post_impressions_unique', 'reels'],
+      ]);
+      await listBlock('posts', '/v2/analytics/posts/facebook', ['impressions', 'impressionsPaid', 'impressionsOrganic', 'impressionsUnique', 'videoViews', 'videoViewsPaid', 'videoViewsOrganic', 'engagement', 'spend']);
+      await listBlock('reels', '/v2/analytics/reels/facebook', ['blueReelsPlayCount', 'postImpressionsUnique', 'engagement']);
+    }
+    if(tt) {
+      await metricBlock('[E] TIKTOK (period)', [
+        ['account · video views (what the page uses)', 'tiktok', 'video_views', 'account'],
+        ['account · profile views', 'tiktok', 'profile_views', 'account'],
+        ['account · likes', 'tiktok', 'likes', 'account'],
+        ['account · shares', 'tiktok', 'shares', 'account'],
+        ['videos · views', 'tiktok', 'views', 'videos'],
+        ['videos · reach', 'tiktok', 'reach', 'videos'],
+        ['videos · interactions', 'tiktok', 'interactions', 'videos'],
+        ['videos · views (subject=posts)', 'tiktok', 'views', 'posts'],
+      ]);
+      await listBlock('videos', '/v2/analytics/posts/tiktok', ['viewCount', 'reach', 'likeCount', 'commentCount', 'shareCount', 'saves', 'engagement']);
+    }
+    const others = [];
+    if(has(/twitter|^x$/i)) others.push(['twitter · posts impressions', 'twitter', 'impressions', 'posts']);
+    if(has(/linkedin/i)) { others.push(['linkedin · impressionCount (what the page uses)', 'linkedin', 'impressionCount', 'account']); others.push(['linkedin · companyImpressions', 'linkedin', 'companyImpressions', 'account']); }
+    if(has(/youtube/i)) others.push(['youtube · views', 'youtube', 'views', 'account']);
+    if(has(/threads/i)) others.push(['threads · views', 'threads', 'views', 'posts']);
+    if(others.length) await metricBlock('[F] OTHER CONNECTED NETWORKS (period)', others);
+
+    say('\n--- end of report --- Compare the numbers above with your Metricool dashboard for the same month and tell me which lines match.');
   } catch(e) { say('\nPROBE STOPPED: ' + e.message); }
   finally { btn.disabled = false; }
 }
