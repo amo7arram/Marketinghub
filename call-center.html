@@ -375,6 +375,7 @@ function myDisplayName() {
 let lastBeatAt = 0;
 function beat() {
   if(CURRENT_USER_ROLE !== 'agent' || !CURRENT_USER_UID || document.visibilityState !== 'visible') return;
+  if(lastBeatAt && Date.now() - lastBeatAt < 20000) return; // switching tabs back and forth must not turn into a write per switch
   const cameBack = Date.now() - lastBeatAt > 180000; // first beat, or back after being away: hand out waiting leads right now
   lastBeatAt = Date.now();
   setAgentPresence(CURRENT_USER_UID, { name: myDisplayName(), page: 'call-center' })

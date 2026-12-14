@@ -45,6 +45,11 @@ export function analyze(c) {
       else if(w.timedOut) out.push(f(A, 'fail', 'Saves get no answer from the server — the Save button looks dead', w.detail));
       else out.push(f(A, 'fail', 'A real save did NOT make it to the server', (w.error ? `Error: ${w.error}. ` : '') + (w.detail || '') + ' If this says permission-denied, the Console rules differ from the repo; if resource-exhausted, the quota is used up.'));
     }
+    // A document that keeps changing is being rewritten in a loop — what burned the whole daily write quota in Dec 2026.
+    const churn = c.churn || {};
+    const hot = Object.entries(churn).filter(([k, n]) => n > (k === 'lead_sync_state' ? 12 : 4));
+    if(hot.length) out.push(f(A, 'fail', 'A settings document is being rewritten over and over', hot.map(([k, n]) => `config/${k} changed ${n} times in the last 10 minutes`).join(' · ') + ' — normal is a handful (lead_sync_state: about one change per sync check). A loop like this uses up the Firebase write quota within hours. Close other admin tabs and send this report.'));
+    else if(Object.keys(churn).length) out.push(f(A, 'ok', 'Settings documents are not being rewritten in a loop', Object.entries(churn).map(([k, n]) => `config/${k}: ${n} change${n === 1 ? '' : 's'} in the last 10 minutes`).join(' · ')));
     // Firestore's own console messages, captured by the page. A used-up quota shows up ONLY here.
     const quota = (c.errors || []).filter(e => /resource-exhausted|quota exceeded/i.test(e.msg || ''));
     if(quota.length) out.push(f(A, 'fail', 'FIREBASE QUOTA EXCEEDED — Firestore is refusing work', 'The Firebase project has used its daily quota (free Spark plan: 50,000 reads and 20,000 writes per day, reset at midnight Pacific time = 11:00 in Riyadh in winter). While it lasts: saves never complete (the Save button seems to do nothing), items people add show on their screen and then vanish when the page reloads, lead assignments do not stick. Anything queued in a browser that is NOT reloaded is retried and will usually go through after the reset — which can create duplicates if someone clicked Save several times. Fix: Firebase Console → Usage to see which counter is full, and upgrade the project to the Blaze (pay-as-you-go) plan with a budget alert; at this app\'s size the cost is small.'));

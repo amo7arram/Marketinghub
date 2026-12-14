@@ -2297,6 +2297,19 @@ console.error = (...args) => {
   } catch(e) { /* never let diagnostics break logging */ }
   hcConsoleError(...args);
 };
+// How often a watched document changed in the last 10 minutes — a settings document that changes many times a
+// minute is being rewritten in a loop (see syncAgentDirectory). Reported by the health check.
+const hcChanges = {};
+function hcNoteChange(name) {
+  const now = Date.now(), a = (hcChanges[name] = hcChanges[name] || []);
+  a.push(now);
+  while(a.length && now - a[0] > 30 * 60000) a.shift();
+}
+function hcChurn() {
+  const now = Date.now(), out = {};
+  Object.keys(hcChanges).forEach(k => { out[k] = hcChanges[k].filter(t => now - t <= 10 * 60000).length; });
+  return out;
+}
 // Next midnight in California (when Firebase's daily quota resets), as a time in Riyadh.
 function hcQuotaResetRiyadh() {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: 'numeric', hour12: false }).formatToParts(new Date());
@@ -2484,8 +2497,8 @@ watchAuth(async user => {
 
 function initData() {
   populateStaticSelects();
-  unsubLeadAutomation = watchLeadAutomation(data => { LEAD_AUTOMATION = data; syncAgentDirectory(); loadLeadAutomationForm(); renderLeadAutomationStatus(); laMarkReady('cfg'); });
-  unsubLeadSyncState  = watchLeadSyncState(data => { LEAD_SYNC_STATE = data; renderLeadAutomationStatus(); });
+  unsubLeadAutomation = watchLeadAutomation(data => { hcNoteChange('lead_automation'); LEAD_AUTOMATION = data; syncAgentDirectory(); loadLeadAutomationForm(); renderLeadAutomationStatus(); laMarkReady('cfg'); });
+  unsubLeadSyncState  = watchLeadSyncState(data => { hcNoteChange('lead_sync_state'); LEAD_SYNC_STATE = data; renderLeadAutomationStatus(); });
   unsubAgentPresence  = watchAgentPresence(list => { AGENT_PRESENCE = list; renderLeadAutomationStatus(); laMarkReady('presence'); onAgentPresenceChanged(); });
   unsubInitiatives  = watchInitiatives(data  => { ALL_INITIATIVES = data; laMarkReady('initiatives'); renderTable(); renderBudgetTab(); refreshCampaignDrilldownIfOpen(); populateLeadCampaignSelects(); renderLeadsTable(); computeAndPublishLeadStats(); renderCampaignPerformance(); renderMarketingActionsTable(); refreshPlannerSetupIfOpen(); });
   unsubHealthDays   = watchHealthDays(data   => { ALL_HEALTH_DAYS = data; renderHealthDaysTable(); refreshPlannerSetupIfOpen(); });
@@ -8347,11 +8360,20 @@ function laDesiredDirectory() {
   return ALL_TEAM_MEMBERS.filter(m => m.hasLoginAccount && m.authUid && m.role === 'agent' && m.active !== false)
     .map(m => ({ uid: m.authUid, name: m.name || m.email || 'Agent' })).sort((a, b) => a.name.localeCompare(b.name));
 }
+// INCIDENT (Dec 2026): this ran on every update of the settings document and compared JSON text of {uid, name}.
+// Firestore hands maps back with their keys in alphabetical order ({name, uid}), so the texts NEVER matched once
+// the directory had an agent in it: every update caused a write, every write caused an update — a write loop in
+// every open admin page that used up the project's whole daily write quota within hours. Now: compare the
+// content (order- and key-order-insensitive), and never write more than once per 10 minutes per page.
+let laLastDirWriteAt = 0;
+function laDirKey(dir) { return (dir || []).map(a => `${a && a.uid}|${a && a.name}`).sort().join('\n'); }
 function syncAgentDirectory() {
   if(!LEAD_AUTOMATION || !ALL_TEAM_MEMBERS.length) return;
-  const byName = (a, b) => a.name.localeCompare(b.name);
-  const want = laDesiredDirectory(), have = [...(LEAD_AUTOMATION.agentDirectory || [])].sort(byName);
-  if(JSON.stringify(want) !== JSON.stringify(have)) saveLeadAutomation({ agentDirectory: want }, 'auto').catch(() => {});
+  const want = laDesiredDirectory();
+  if(laDirKey(want) === laDirKey(LEAD_AUTOMATION.agentDirectory)) return;
+  if(Date.now() - laLastDirWriteAt < 10 * 60 * 1000) return; // brake: whatever the comparison says, no write loop can ever form again
+  laLastDirWriteAt = Date.now();
+  saveLeadAutomation({ agentDirectory: want }, 'auto').catch(() => {});
 }
 
 // ── Form ──────────────────────────────────────────────────────────────────
@@ -9379,7 +9401,7 @@ window.runSystemHealthCheck = async function() {
     const handlers = hcScanHandlers();
     const findings = hcAnalyze({
       now: Date.now(), online: navigator.onLine, access, pendingWrites, writeTest, readMs, skewMs, handlers,
-      errors: (window.__errLog || []).slice(),
+      errors: (window.__errLog || []).slice(), churn: hcChurn(),
       initiatives: ALL_INITIATIVES, leads: ALL_LEADS, teamMembers: ALL_TEAM_MEMBERS, roles, entities: ALL_ENTITIES, requests: ALL_REQUESTS, presence: AGENT_PRESENCE,
       leadAutomation: LEAD_AUTOMATION, leadAutomationEnabled: !!(LEAD_AUTOMATION && LEAD_AUTOMATION.enabled), leadSyncState: LEAD_SYNC_STATE,
       metricoolStats: METRICOOL_STATS, metricoolConnected: !!(METRICOOL_SETTINGS && METRICOOL_SETTINGS.apiToken && METRICOOL_SETTINGS.blogId),
