@@ -6,7 +6,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getFirestore, collection, doc, addDoc, updateDoc, deleteDoc, getDoc, setDoc,
-  getDocs, onSnapshot, query, where, Timestamp, runTransaction
+  getDocs, onSnapshot, query, where, Timestamp, runTransaction,
+  limit, waitForPendingWrites, getDocFromServer
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {
   getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword
@@ -1423,6 +1424,56 @@ export function watchAgentPresence(callback) {
   return onSnapshot(collection(db, "agent_presence"),
     snap => callback(snap.docs.map(d => ({ uid: d.id, ...d.data() }))),
     err => { console.error('watchAgentPresence:', err.code); callback([]); });
+}
+
+// ── DIAGNOSTICS (read-only helpers for admin.html's Settings → System health check) ──
+// Which of these collections can THIS login read? One document each, so it costs a handful of reads.
+// → { collection: 'ok' | <Firestore error code, e.g. 'permission-denied', 'resource-exhausted'> }
+export async function diagProbeCollections(names) {
+  const out = {};
+  await Promise.all(names.map(async n => {
+    try { await getDocs(query(collection(db, n), limit(1))); out[n] = 'ok'; }
+    catch (e) { out[n] = e.code || e.message || 'error'; }
+  }));
+  return out;
+}
+// Firestore shows a save at once and sends it in the background. true = everything this browser saved has
+// reached the server; false = something is still stuck after `ms` (refused by the rules, quota, or no connection).
+export async function diagPendingWrites(ms) {
+  try { return await Promise.race([waitForPendingWrites(db).then(() => true), new Promise(r => setTimeout(() => r(false), ms))]); }
+  catch (e) { return false; }
+}
+// Every login's role (the admin may read them all).
+export async function diagGetRoles() {
+  const snap = await getDocs(collection(db, "roles"));
+  return snap.docs.map(d => ({ uid: d.id, ...d.data() }));
+}
+// A REAL save, checked at the server: merge a marker field into config/lead_sync_state (admins and agents may write
+// it; nothing reads this field), read it back FROM THE SERVER, then clear it. A local-only write would fail the read-back.
+// A save that gets NO answer is reported too (timeoutMs): when Firestore's quota is used up it does not refuse
+// writes, it silently retries them forever — which is exactly why Save buttons seem to do nothing.
+export async function diagWriteRoundTrip(timeoutMs = 12000) {
+  const ref = doc(db, CONFIG, "lead_sync_state"), t0 = performance.now(), mark = Date.now();
+  const elapsed = () => Math.round(performance.now() - t0);
+  const attempt = (async () => {
+    try {
+      await setDoc(ref, { diagPingAt: mark }, { merge: true });
+      const back = await getDocFromServer(ref);
+      const ok = back.exists() && back.data().diagPingAt === mark;
+      await setDoc(ref, { diagPingAt: null }, { merge: true });
+      return ok ? { ok: true, ms: elapsed() } : { ok: false, ms: elapsed(), detail: 'The save was accepted on this computer, but the server did not return it.' };
+    } catch (e) {
+      return { ok: false, ms: elapsed(), error: e.code || e.message || 'error' };
+    }
+  })();
+  const timeout = new Promise(r => setTimeout(() => r({ ok: false, ms: elapsed(), timedOut: true, detail: `The server gave no answer to a save within ${Math.round(timeoutMs / 1000)} seconds. Firestore keeps retrying such a save in the background, so the Save button looks dead. The usual cause is an exhausted Firebase quota (see the console messages), otherwise a blocked or very poor connection.` }), timeoutMs));
+  return Promise.race([attempt, timeout]);
+}
+// Time to read one tiny document from the server.
+export async function diagReadLatency() {
+  const t0 = performance.now();
+  try { await getDocFromServer(doc(db, CONFIG, "access_gate")); } catch (e) { /* the timing is still meaningful */ }
+  return Math.round(performance.now() - t0);
 }
 
 // ── ENTITY PROFILES (admin-only; the monthly planner's knowledge of each entity) ──

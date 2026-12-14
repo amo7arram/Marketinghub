@@ -245,6 +245,26 @@ import {
 } from './firebase-data.js';
 import { createLeadAutomationRunner } from './lead-sync.js';
 
+// Firestore reports a used-up quota ONLY as a console message, then silently retries every save for ever — a status
+// change or an edit then looks like it worked and is gone on reload. Say it loudly (same bar as the admin page).
+const ccConsoleError = console.error.bind(console);
+console.error = (...args) => {
+  try {
+    const s = args.map(x => String((x && x.message) || x)).join(' ');
+    if(/resource-exhausted|quota exceeded/i.test(s) && document.body && !document.getElementById('quota-banner')) {
+      const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: 'numeric', hour12: false }).formatToParts(new Date());
+      const h = Number(parts.find(p => p.type === 'hour').value) % 24, m = Number(parts.find(p => p.type === 'minute').value);
+      const at = new Date(Date.now() + (24 * 60 - (h * 60 + m)) * 60000).toLocaleTimeString('en-GB', { timeZone: 'Asia/Riyadh', hour: '2-digit', minute: '2-digit' });
+      const d = document.createElement('div');
+      d.id = 'quota-banner';
+      d.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#9B2020;color:#fff;padding:10px 40px 10px 16px;font-size:13px;font-weight:600;text-align:center;line-height:1.5';
+      d.innerHTML = `⚠ The system's data quota is used up — changes you make are NOT being saved right now (they will disappear when you reload). It resets at about ${at} Riyadh time. Please tell the marketing team. <span style="position:absolute;right:14px;top:8px;cursor:pointer;font-size:16px" onclick="this.parentNode.remove()" title="Hide">✕</span>`;
+      document.body.appendChild(d);
+    }
+  } catch(e) { /* never let this break logging */ }
+  ccConsoleError(...args);
+};
+
 let ALL_LEADS = [];
 let ALL_CAMPAIGNS = [];
 let OFFERS_META = null;

@@ -1128,6 +1128,16 @@ tr.row-overdue:hover td{background:#FFD6D6}
           <span id="ag-save-status" style="font-size:11px;color:var(--green);display:none;margin-left:10px">✓ Saved</span>
         </div>
 
+        <!-- System health check -->
+        <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px 24px;margin-bottom:20px;box-shadow:var(--shadow)">
+          <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:2px">🩺 System health check</div>
+          <div style="font-size:11px;color:var(--text-3);margin-bottom:12px;line-height:1.6">Checks, in about 20 seconds, whether saving really reaches the server (including your Firebase quota and the rules), whether every button on this page has its code, and the data itself: activities that are hidden or duplicated, leads assigned to the wrong or a missing login, agents who can't be assigned, the lead sync, entities, requests and the social data. It changes nothing except a harmless marker it writes and removes to test a real save. Run it while signed in as an admin, and send the report to whoever is fixing the problem.</div>
+          <button class="btn btn-primary" id="hc-run-btn" onclick="runSystemHealthCheck()">Run health check</button>
+          <button class="btn" id="hc-copy-btn" onclick="copyHealthReport()" style="display:none">Copy report</button>
+          <span id="hc-status" style="font-size:11px;color:var(--text-3);margin-left:8px"></span>
+          <div id="hc-out" style="margin-top:14px"></div>
+        </div>
+
         <!-- Entities Management -->
         <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px 24px;margin-bottom:20px;box-shadow:var(--shadow)">
           <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:2px">🏢 Entities</div>
@@ -2241,6 +2251,7 @@ import {
   getSentimentStats, setSentimentStats, saveSocialComment, getSocialComment,
   watchTeamMembers, addTeamMember, updateTeamMember, deleteTeamMember, createTeamMemberWithLogin,
   watchEntities, addEntity, deleteEntity, checkEntityUsage, planEntityMerge, previewEntityDuplicates, mergeDuplicateEntities,
+  diagProbeCollections, diagPendingWrites, diagGetRoles, diagWriteRoundTrip, diagReadLatency,
   watchHealthDays, addHealthDay, updateHealthDay, deleteHealthDay, migrateHealthDaysFromInitiatives,
   watchWellspanPackages, addWellspanPackage, updateWellspanPackage, deleteWellspanPackage, WELLSPAN_ITEM_TYPES,
   watchLoyaltyCards, addLoyaltyCard, updateLoyaltyCard, deleteLoyaltyCard, SAMPLE_LOYALTY_CARDS,
@@ -2265,6 +2276,41 @@ import {
   FIELDS as CAL_FIELDS, detectHeaderRow, detectColumns, buildCalendarRows, buildActivityDoc, buildCampaignDoc,
   undoTargets as calUndoTargets, newImportId, WEEKDAY_NAMES_EN
 } from './calendar-import.js';
+import { analyze as hcAnalyze, formatReport as hcFormatReport, AREAS as HC_AREAS } from './diagnostics.js';
+
+// Remembers script errors for Settings → System health check. Attached first, so an error anywhere later in
+// this module (including one that stops it loading) is captured.
+window.__errLog = window.__errLog || [];
+window.addEventListener('error', e => { window.__errLog.push({ t: Date.now(), msg: String(e.message || 'error'), src: ((e.filename || '').split('/').pop() || '') + (e.lineno ? ':' + e.lineno : '') }); if(window.__errLog.length > 40) window.__errLog.shift(); });
+window.addEventListener('unhandledrejection', e => { const r = e.reason; window.__errLog.push({ t: Date.now(), msg: 'Unhandled: ' + String((r && (r.message || r.code)) || r || 'rejection').slice(0, 200), src: '' }); if(window.__errLog.length > 40) window.__errLog.shift(); });
+// Firestore reports a used-up quota ONLY as a console message, then silently retries every save for ever — so saves look dead and
+// new items vanish on reload. Capture those messages (for the health check) and say it loudly in a red bar.
+const hcConsoleError = console.error.bind(console);
+console.error = (...args) => {
+  try {
+    const s = args.map(x => String((x && x.message) || x)).join(' ');
+    if(/@firebase\/firestore/.test(s) || /resource-exhausted/i.test(s)) {
+      window.__errLog.push({ t: Date.now(), msg: s.replace(/^\[[^\]]*\]\s*/, '').slice(0, 240), src: 'firestore' });
+      if(window.__errLog.length > 40) window.__errLog.shift();
+      if(/resource-exhausted|quota exceeded/i.test(s)) hcShowQuotaBanner();
+    }
+  } catch(e) { /* never let diagnostics break logging */ }
+  hcConsoleError(...args);
+};
+// Next midnight in California (when Firebase's daily quota resets), as a time in Riyadh.
+function hcQuotaResetRiyadh() {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: 'numeric', hour12: false }).formatToParts(new Date());
+  const h = Number(parts.find(p => p.type === 'hour').value) % 24, m = Number(parts.find(p => p.type === 'minute').value);
+  return new Date(Date.now() + (24 * 60 - (h * 60 + m)) * 60000).toLocaleTimeString('en-GB', { timeZone: 'Asia/Riyadh', hour: '2-digit', minute: '2-digit' });
+}
+function hcShowQuotaBanner() {
+  if(!document.body || document.getElementById('quota-banner')) return;
+  const d = document.createElement('div');
+  d.id = 'quota-banner';
+  d.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#9B2020;color:#fff;padding:10px 40px 10px 16px;font-size:13px;font-weight:600;text-align:center;line-height:1.5';
+  d.innerHTML = `⚠ The Firebase quota is used up — saves are NOT going through right now (new activities and lead assignments will vanish). It resets at about ${hcQuotaResetRiyadh()} Riyadh time; see Settings → System health check. <span style="position:absolute;right:14px;top:8px;cursor:pointer;font-size:16px" onclick="this.parentNode.remove()" title="Hide">✕</span>`;
+  document.body.appendChild(d);
+}
 
 // ── STATE ──────────────────────────────────────────────────────────────
 let ALL_INITIATIVES = [];
@@ -9289,7 +9335,87 @@ window.runMetricoolOrganicProbe = async function() {
     say('\n--- end of report --- Compare the numbers above with your Metricool dashboard for the same month and tell me which lines match.');
   } catch(e) { say('\nPROBE STOPPED: ' + e.message); }
   finally { btn.disabled = false; }
+};
+
+// ── SYSTEM HEALTH CHECK (Settings) ───────────────────────────────────────
+// Collects what is loaded on this page plus a few live tests, and hands it to diagnostics.js (pure) to judge.
+const HC_COLLECTIONS = ['initiatives', 'leads', 'team_members', 'roles', 'entities', 'requests', 'request_accounts', 'marketing_actions', 'bd_cards', 'health_days', 'resources', 'metrics', 'expenses', 'landing_pages', 'agent_presence'];
+const HC_NOT_FUNCTIONS = new Set(['if', 'for', 'while', 'switch', 'return', 'function', 'typeof', 'new', 'catch', 'else', 'confirm', 'alert', 'prompt', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'parseInt', 'parseFloat', 'String', 'Number', 'Boolean', 'Array', 'Object', 'JSON', 'Math', 'Date', 'Promise', 'Set', 'Map', 'isNaN', 'encodeURIComponent', 'decodeURIComponent', 'event', 'this', 'document', 'window']);
+// Every function a button/field in the page calls by name must exist on `window` — if part of the script failed to load,
+// the controls it would have served silently do nothing.
+function hcScanHandlers() {
+  const attrs = ['onclick', 'onchange', 'oninput', 'onkeydown', 'onkeyup', 'onsubmit', 'onblur', 'onfocus'];
+  const names = new Set();
+  document.querySelectorAll(attrs.map(a => `[${a}]`).join(',')).forEach(el => attrs.forEach(a => {
+    const code = el.getAttribute(a); if(!code) return;
+    for(const m of code.matchAll(/(?<![.\w$'"])([A-Za-z_$][\w$]*)\s*\(/g)) if(!HC_NOT_FUNCTIONS.has(m[1])) names.add(m[1]);
+  }));
+  return { scanned: names.size, missing: [...names].filter(n => typeof window[n] !== 'function').sort() };
 }
+// This computer's clock versus the server's (the Date header of a same-site request).
+async function hcClockSkew() {
+  try {
+    const t0 = Date.now(), r = await fetch(location.pathname + '?hc=' + t0, { method: 'HEAD', cache: 'no-store' }), t1 = Date.now(), d = r.headers.get('date');
+    return d ? ((t0 + t1) / 2) - new Date(d).getTime() : null;
+  } catch(e) { return null; }
+}
+let HC_LAST_REPORT = '';
+window.runSystemHealthCheck = async function() {
+  const btn = document.getElementById('hc-run-btn'), st = document.getElementById('hc-status'), out = document.getElementById('hc-out'), cp = document.getElementById('hc-copy-btn');
+  btn.disabled = true; cp.style.display = 'none'; out.innerHTML = '';
+  const step = t => { st.textContent = t; };
+  try {
+    step('Reading from every collection…');
+    const access = await diagProbeCollections(HC_COLLECTIONS);
+    step('Waiting for any unsaved changes to reach the server (up to 8 s)…');
+    const pendingWrites = await diagPendingWrites(8000);
+    step('Making a real save and reading it back from the server…');
+    const writeTest = await diagWriteRoundTrip();
+    step('Timing a read, checking the clock…');
+    const readMs = await diagReadLatency(), skewMs = await hcClockSkew();
+    step('Reading the roles…');
+    let roles = []; try { roles = await diagGetRoles(); } catch(e) { /* the access list above already reports it */ }
+    step('Checking the page and the data…');
+    const handlers = hcScanHandlers();
+    const findings = hcAnalyze({
+      now: Date.now(), online: navigator.onLine, access, pendingWrites, writeTest, readMs, skewMs, handlers,
+      errors: (window.__errLog || []).slice(),
+      initiatives: ALL_INITIATIVES, leads: ALL_LEADS, teamMembers: ALL_TEAM_MEMBERS, roles, entities: ALL_ENTITIES, requests: ALL_REQUESTS, presence: AGENT_PRESENCE,
+      leadAutomation: LEAD_AUTOMATION, leadAutomationEnabled: !!(LEAD_AUTOMATION && LEAD_AUTOMATION.enabled), leadSyncState: LEAD_SYNC_STATE,
+      metricoolStats: METRICOOL_STATS, metricoolConnected: !!(METRICOOL_SETTINGS && METRICOOL_SETTINGS.apiToken && METRICOOL_SETTINGS.blogId),
+      metricoolReadError: METRICOOL_SETTINGS && METRICOOL_SETTINGS._readError ? `Could not read config/metricool_settings (${METRICOOL_SETTINGS._readError})` : '',
+      TYPES, STATUSES, DEPARTMENTS, REQUEST_STATUSES, PRESENCE_FRESH_MS,
+    });
+    HC_LAST_REPORT = hcFormatReport(findings, { when: new Date().toLocaleString('en-GB'), who: currentAdminEmail });
+    out.innerHTML = hcRender(findings);
+    cp.style.display = 'inline-block';
+    const bad = findings.filter(x => x.level === 'fail').length, warn = findings.filter(x => x.level === 'warn').length;
+    step(`Done — ${bad} problem${bad === 1 ? '' : 's'}, ${warn} warning${warn === 1 ? '' : 's'}`);
+  } catch(e) {
+    step('The check itself stopped: ' + e.message);
+    out.innerHTML = `<div style="color:var(--red);font-size:12px">The health check could not finish: ${esc(e.message)}. That is itself a finding — send this message.</div>`;
+  } finally { btn.disabled = false; }
+};
+function hcRender(findings) {
+  const icon = { fail: '❌', warn: '⚠️', info: 'ℹ️', ok: '✅' }, color = { fail: 'var(--red)', warn: 'var(--orange)', info: 'var(--text-3)', ok: 'var(--green)' };
+  const n = l => findings.filter(x => x.level === l).length;
+  let html = `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;font-size:12px;font-weight:700">
+    <span style="color:var(--red)">❌ ${n('fail')} problem${n('fail') === 1 ? '' : 's'}</span><span style="color:var(--orange)">⚠️ ${n('warn')} warning${n('warn') === 1 ? '' : 's'}</span><span style="color:var(--green)">✅ ${n('ok')} passed</span></div>`;
+  HC_AREAS.forEach(area => {
+    const items = findings.filter(x => x.area === area);
+    if(!items.length) return;
+    const worst = items.some(x => x.level === 'fail') ? 'fail' : items.some(x => x.level === 'warn') ? 'warn' : 'ok';
+    html += `<div style="border:1px solid var(--border);border-left:4px solid ${color[worst]};border-radius:var(--radius);padding:10px 14px;margin-bottom:10px">
+      <div style="font-size:12px;font-weight:700;color:var(--navy);margin-bottom:6px">${esc(area)}</div>` +
+      items.map(x => `<div style="display:flex;gap:8px;margin:5px 0;font-size:12px"><span>${icon[x.level]}</span><div><div style="font-weight:${x.level === 'ok' || x.level === 'info' ? 500 : 700};color:${x.level === 'fail' ? 'var(--red)' : 'var(--text)'}">${esc(x.title)}</div>${x.detail ? `<div style="font-size:11px;color:var(--text-3);white-space:pre-wrap;line-height:1.5;margin-top:2px">${esc(x.detail)}</div>` : ''}</div></div>`).join('') + '</div>';
+  });
+  return html;
+}
+window.copyHealthReport = async function() {
+  if(!HC_LAST_REPORT) { showToast('Run the check first', true); return; }
+  try { await navigator.clipboard.writeText(HC_LAST_REPORT); showToast('✓ Report copied'); }
+  catch(e) { showToast('Could not copy automatically — select the text and copy it', true); }
+};
 
 // ── GOOGLE ANALYTICS SETTINGS ──────────────────────────────────────────
 function loadAnalyticsSettingsForm() {
