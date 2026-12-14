@@ -1342,7 +1342,7 @@ tr.row-overdue:hover td{background:#FFD6D6}
 
           <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border)">
             <div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:2px">🔍 Ads &amp; messages probe <span style="font-weight:400;font-size:11px;color:var(--text-3)">— diagnostic, read-only</span></div>
-            <div style="font-size:11px;color:var(--text-3);margin-bottom:10px;line-height:1.6">Checks what Metricool actually returns for your Meta Ads, TikTok Ads and Inbox (last 30 days), so the public dashboard can be designed on real data. The report contains campaign names, numbers and conversation <strong>counts</strong> — no message text, no customer names, and no token. Save the token and brand above first.</div>
+            <div style="font-size:11px;color:var(--text-3);margin-bottom:10px;line-height:1.6">Checks what Metricool actually returns for your Meta Ads, TikTok Ads (the last two full months, month by month) and Inbox, so the public dashboard can be designed on real data. The report contains campaign names, numbers (including ad spend — this report is for you and me, the public page never shows spend) and conversation <strong>counts</strong> — no message text, no customer names, and no token. Save the token and brand above first.</div>
             <button class="btn btn-sm" id="mc-probe-btn" onclick="runMetricoolAdsProbe()">Run probe (about 20 seconds)</button>
             <button class="btn btn-sm" onclick="copyMetricoolProbe()">Copy report</button>
             <div style="margin-top:16px;padding-top:12px;border-top:1px dashed var(--border)">
@@ -9064,62 +9064,61 @@ window.runMetricoolAdsProbe = async function() {
       } else say('  brand not found in the profile list');
     } else say('  could not read profiles:', err(pr));
 
-    // B. TikTok Ads — documented timelines metrics
-    say('\n[B] TikTok Ads — /v2/analytics/timelines network=tiktokads (daily)');
+    // Two full calendar months (the one just ended and the one before) — so a month can be compared with Metricool's own
+    // dashboard, and so we can tell whether the endpoints scope their numbers to the window or return lifetime figures.
+    const [ey, em] = end.split('-').map(Number);
+    const monthWin = back => { const d = new Date(Date.UTC(ey, em - 1 - back, 1)); const y = d.getUTCFullYear(), m = d.getUTCMonth() + 1, last = new Date(Date.UTC(y, m, 0)).getUTCDate(), key = `${y}-${String(m).padStart(2, '0')}`;
+      return { key, from: `${key}-01T00:00:00`, to: `${key}-${String(last).padStart(2, '0')}T23:59:59`, fromOff: `${key}-01T00:00:00+03:00`, toOff: `${key}-${String(last).padStart(2, '0')}T23:59:59+03:00` }; };
+    const wins = [monthWin(1), monthWin(2)];
+    const nf = v => v == null || !Number.isFinite(Number(v)) ? '—' : Math.abs(Number(v)) >= 100 ? Math.round(Number(v)).toLocaleString('en-US') : String(Math.round(Number(v) * 100) / 100);
+
+    // B. TikTok Ads — daily series need a subject (account or campaign); added up per full month
+    say('\n[B] TikTok Ads — /v2/analytics/timelines network=tiktokads subject=account (daily, summed per month)');
     for(const m of ['impressions', 'cost', 'clicks', 'conversions']) {
-      const r = await get('/v2/analytics/timelines', { network: 'tiktokads', metric: m, ...iso });
-      if(!r.ok) { say(`  ${m}: ${err(r)}`); continue; }
-      const vals = (r.json && r.json.data && r.json.data[0] && r.json.data[0].values) || [];
-      const nums = vals.map(v => Number(v.value)).filter(Number.isFinite);
-      say(`  ${m}: ${vals.length} daily points, total ${nums.reduce((a, b) => a + b, 0).toFixed(2)}${vals.length ? `, ${String(vals[0].dateTime).slice(0, 10)} → ${String(vals[vals.length - 1].dateTime).slice(0, 10)}` : ''}${vals.length ? '' : ' | raw: ' + short(r.text, 140)}`);
-    }
-
-    // C. Meta Ads — campaigns CSV (the documented replacement for /stats/facebookads/campaigns)
-    say('\n[C] Meta Ads — /v2/analytics/campaigns/facebookads (CSV of campaigns)');
-    const c = await get('/v2/analytics/campaigns/facebookads', { from: `${start}T00:00:00`, to: `${end}T23:59:59`, timezone: 'Asia/Riyadh' });
-    if(!c.ok) say('  ' + err(c));
-    else {
-      const rows = parseCSVRecords(c.text).filter(r => r.some(x => String(x).trim()));
-      say(`  ${Math.max(0, rows.length - 1)} campaign row(s). Columns: ${rows[0] ? rows[0].join(' | ') : '(empty response: ' + short(c.text, 100) + ')'}`);
-      rows.slice(1, 4).forEach((r, i) => say(`  row ${i + 1}: ${short(r.join(' | '), 400)}`));
-    }
-
-    // D. Campaign list (all ad networks)
-    say('\n[D] /v2/advertising/campaigns');
-    const d = await get('/v2/advertising/campaigns', iso);
-    if(!d.ok) say('  ' + err(d));
-    else {
-      const list = (d.json && (d.json.data || d.json)) || [];
-      const arr = Array.isArray(list) ? list : [];
-      say(`  ${arr.length} campaign(s). By network: ${tally(arr.map(x => x.network))}. By status: ${tally(arr.map(x => x.status))}. Objectives: ${tally(arr.map(x => x.objective))}`);
-      arr.slice(0, 6).forEach((x, i) => say(`  #${i + 1} ${x.network || '?'} | ${x.status || '?'} | ${x.objective || '?'} | ${short(x.name, 60)} | currency ${x.currency || '?'} | metrics: ${short(x.metrics, 300)}`));
-    }
-
-    // E/F. Ad-level data (carries results, actions and boostId). The date format isn't documented — try three.
-    const fmts = [['YYYY-MM-DD', x => x], ['YYYYMMDD', x => x.replace(/-/g, '')], ['ISO datetime', (x, e) => `${x}T${e ? '23:59:59' : '00:00:00'}`]];
-    for(const [label, path] of [['Meta Ads', '/datastudio/fbads/ads'], ['TikTok Ads', '/datastudio/tiktokads/ads']]) {
-      say(`\n[${label === 'Meta Ads' ? 'E' : 'F'}] ${label} ad level — ${path}`);
-      let got = null;
-      for(const [fl, f] of fmts) {
-        const r = await get(path, { start: f(start), end: f(end, true) });
-        say(`  date format ${fl}: ${r.ok ? 'OK' : err(r)}`);
-        if(r.ok && Array.isArray(r.json)) { got = r.json; break; }
+      const parts = [];
+      for(const w of wins) {
+        const r = await get('/v2/analytics/timelines', { network: 'tiktokads', metric: m, subject: 'account', from: w.fromOff, to: w.toOff, timezone: 'Asia/Riyadh' });
+        if(!r.ok) { parts.push(`${w.key}: ${err(r)}`); continue; }
+        const vals = (r.json && r.json.data && r.json.data[0] && r.json.data[0].values) || [];
+        parts.push(`${w.key}: ${vals.length ? nf(vals.map(v => Number(v.value)).filter(Number.isFinite).reduce((a, b) => a + b, 0)) + ` (${vals.length} days)` : 'no data'}`);
       }
-      if(!got) { say('  no usable response'); continue; }
-      say(`  ${got.length} ad row(s). Boosted posts (have boostId): ${got.filter(a => a.boostId).length} · other ads (dark / Ads Manager): ${got.filter(a => !a.boostId).length}`);
-      say(`  objectives: ${tally(got.map(a => a.objective))}`);
-      say(`  resultsLabel: ${tally(got.map(a => a.resultsLabel))}`);
-      const actionKeys = {}; got.forEach(a => Object.keys(a.actions || {}).forEach(k => { actionKeys[k] = (actionKeys[k] || 0) + (Number(a.actions[k]) || 0); }));
-      say(`  action types across all ads (name: total): ${Object.entries(actionKeys).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => `${k}: ${v}`).join(' · ') || '—'}`);
-      const mKeys = {}; got.forEach(a => Object.keys(a.metrics || {}).forEach(k => { mKeys[k] = (mKeys[k] || 0) + (Number(a.metrics[k]) || 0); }));
-      say(`  metric names across all ads (name: total): ${Object.entries(mKeys).slice(0, 30).map(([k, v]) => `${k}: ${Math.round(v * 100) / 100}`).join(' · ') || '—'}`);
-      say(`  results total: ${got.reduce((t, a) => t + (Number(a.results) || 0), 0)} · conversions total: ${got.reduce((t, a) => t + (Number(a.conversions) || 0), 0)} · currency: ${tally(got.map(a => a.currency))}`);
-      got.slice(0, 4).forEach((a, i) => say(`  ad #${i + 1}: ${short(a.campaignName, 50)} | ${a.objective || '?'} | results ${a.results ?? '?'} (${a.resultsLabel || '?'}) | actions ${short(a.actions, 200)} | boostId ${a.boostId ? 'yes' : 'no'}`));
+      say(`  ${m.padEnd(12)} ${parts.join('   |   ')}`);
+    }
+
+    // C. Meta Ads — the campaigns endpoint answers with JSON (not a CSV, despite its description)
+    say('\n[C] Meta Ads — /v2/analytics/campaigns/facebookads (per full month)');
+    for(const w of wins) {
+      const r = await get('/v2/analytics/campaigns/facebookads', { from: w.from, to: w.to, timezone: 'Asia/Riyadh' });
+      if(!r.ok) { say(`  ${w.key}: ${err(r)}`); continue; }
+      const arr = r.json && Array.isArray(r.json.data) ? r.json.data : (Array.isArray(r.json) ? r.json : []);
+      say(`  ${w.key}: ${arr.length} campaign(s) updated in the month`);
+      const act = (x, k) => Number((x.actions || {})[k]) || 0, T = { impressions: 0, reach: 0, clicks: 0, spent: 0, convStarted: 0, leads: 0, videoPlays: 0 }, byLabel = {};
+      arr.forEach(x => {
+        T.impressions += Number(x.impressions) || 0; T.reach += Number(x.reach) || 0; T.clicks += Number(x.clicks) || 0; T.spent += Number(x.spent) || 0;
+        const cs = act(x, 'onsite_conversion.messaging_conversation_started_7d'), ld = act(x, 'lead'), vp = act(x, 'video_play_actions.video_views');
+        T.convStarted += cs; T.leads += ld; T.videoPlays += vp;
+        if(x.results != null) byLabel[x.resultsLabel || '(no label)'] = (byLabel[x.resultsLabel || '(no label)'] || 0) + (Number(x.results) || 0);
+        say(`    ${short(x.name, 42).padEnd(42)} ${String(x.status || '').padEnd(7)} ${String(x.objective || '').replace('OUTCOME_', '').padEnd(10)} impr ${nf(x.impressions)} · reach ${nf(x.reach)} · clicks ${nf(x.clicks)} · results ${nf(x.results)} (${x.resultsLabel || '—'}) · conversations started ${nf(cs)} · leads ${nf(ld)} · video plays ${nf(vp)} · spent ${nf(x.spent)}`);
+      });
+      say(`    TOTAL  impressions ${nf(T.impressions)} · reach (campaign reaches added up) ${nf(T.reach)} · clicks ${nf(T.clicks)} · conversations started ${nf(T.convStarted)} · leads ${nf(T.leads)} · video plays ${nf(T.videoPlays)} · spent ${nf(T.spent)}`);
+      say(`    results by label: ${Object.entries(byLabel).map(([k, v]) => `${k} ${nf(v)}`).join(' · ') || '—'}`);
+    }
+
+    // D. TikTok Ads campaigns — metrics[] is a required list; show the raw shape (shortened)
+    say('\n[D] TikTok Ads — /v2/analytics/campaigns/tiktokads (last full month)');
+    {
+      const w = wins[0], list = ['impressions', 'cost', 'clicks', 'conversions', 'results', 'reach', 'video_views'];
+      try {
+        const url = `${METRICOOL_API_BASE}/v2/analytics/campaigns/tiktokads?${qs({ userId: s.userId, blogId: s.blogId, from: w.from, to: w.to, timezone: 'Asia/Riyadh' })}&${list.map(m => 'metrics[]=' + encodeURIComponent(m)).join('&')}`;
+        const r = await fetch(url, { headers }); const text = await r.text();
+        say(`  HTTP ${r.status}: ${short(text.replace(/\s+/g, ' '), 900)}`);
+      } catch(e) { say('  failed: ' + e.message); }
     }
 
     // G. Inbox conversations — COUNTS ONLY. Participants and message text are never printed.
     say('\n[G] Inbox conversations (organic DMs) — counts only, no names or text');
-    for(const provider of ['INSTAGRAM', 'FACEBOOK', 'TIKTOKBUSINESS']) {
+    say('  (the Inbox endpoint takes only a provider — no dates, no paging — so it can only ever show the most recent conversations)');
+    for(const provider of ['INSTAGRAM', 'FACEBOOK']) {
       const r = await get('/v2/inbox/conversations', { provider });
       if(!r.ok) { say(`  ${provider}: ${err(r)}`); continue; }
       const arr = (r.json && (r.json.data || r.json)) || [];
