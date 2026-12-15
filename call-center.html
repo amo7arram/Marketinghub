@@ -244,6 +244,7 @@ import {
   setAgentPresence, watchAgentPresence
 } from './firebase-data.js';
 import { createLeadAutomationRunner, PRESENCE_BEAT_MS, PRESENCE_FRESH_MS } from './lead-sync.js';
+import { reloadWatch } from './reload-watch.js';
 
 // Firestore reports a used-up quota ONLY as a console message, then silently retries every save for ever — a status
 // change or an edit then looks like it worked and is gone on reload. Say it loudly (same bar as the admin page).
@@ -328,7 +329,7 @@ watchAuth(async user => {
       // Only the settings document is always watched. The lease document, the agent presence collection, the heartbeat
       // and the sync runner exist ONLY while the Lead Automation master switch (admin → Settings) is on — see laApplyGate().
       subsLeadAutomation = [
-        watchLeadAutomation(data => { LEAD_AUTOMATION = data; laApplyGate(); laMarkReady('cfg'); }),
+        watchLeadAutomation(data => { LEAD_AUTOMATION = data; reloadWatch(data); laApplyGate(); laMarkReady('cfg'); }),
       ];
     } catch(e) {
       const errEl = document.getElementById('login-error');

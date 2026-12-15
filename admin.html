@@ -1138,6 +1138,14 @@ tr.row-overdue:hover td{background:#FFD6D6}
           <div id="hc-out" style="margin-top:14px"></div>
         </div>
 
+        <!-- Reload open pages — after a deploy, so nobody keeps running the old code -->
+        <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px 24px;margin-bottom:20px;box-shadow:var(--shadow)">
+          <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:2px">🔄 Update open pages</div>
+          <div style="font-size:11px;color:var(--text-3);margin-bottom:12px;line-height:1.6">After a new version is deployed, a page that someone left open keeps running the old code until it is reloaded. This asks every open admin and call-center page to reload: each shows a banner with a 60-second countdown (and "Reload now" / "Not yet"), so nobody loses work mid-edit. It never reloads a page by itself while the red quota banner is showing. It costs no extra reads. <strong>Only pages that were loaded after this feature shipped can hear it</strong> — a tab that was already open before then needs one manual reload, and after that every deploy can be rolled out this way. This page itself is not asked to reload.</div>
+          <button class="btn btn-primary" onclick="requestPagesReload()">🔄 Ask all open pages to reload</button>
+          <span id="reload-req-msg" style="font-size:11px;color:var(--text-3);margin-left:8px"></span>
+        </div>
+
         <!-- Entities Management -->
         <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px 24px;margin-bottom:20px;box-shadow:var(--shadow)">
           <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:2px">🏢 Entities</div>
@@ -2277,6 +2285,7 @@ import {
   createLeadAutomationRunner, eligibleAgents, PRESENCE_FRESH_MS,
   getSheets, sheetKey, SYNC_MAX_SHEETS, parseCSVRecords
 } from './lead-sync.js';
+import { reloadWatch, newReloadRequest } from './reload-watch.js';
 import {
   FIELDS as CAL_FIELDS, detectHeaderRow, detectColumns, buildCalendarRows, buildActivityDoc, buildCampaignDoc,
   undoTargets as calUndoTargets, newImportId, WEEKDAY_NAMES_EN
@@ -2505,7 +2514,7 @@ function initData() {
   populateStaticSelects();
   // Only the one-document settings listener is always on. The lease document and the whole agent_presence collection
   // are attached by laApplyGate() ONLY while the Lead Automation master switch is on (they are most of its cost).
-  unsubLeadAutomation = watchLeadAutomation(data => { hcNoteChange('lead_automation'); LEAD_AUTOMATION = data; laApplyGate(); syncAgentDirectory(); loadLeadAutomationForm(); renderLeadAutomationStatus(); laMarkReady('cfg'); });
+  unsubLeadAutomation = watchLeadAutomation(data => { hcNoteChange('lead_automation'); LEAD_AUTOMATION = data; reloadWatch(data); laApplyGate(); syncAgentDirectory(); loadLeadAutomationForm(); renderLeadAutomationStatus(); laMarkReady('cfg'); });
   unsubInitiatives  = watchInitiatives(data  => { ALL_INITIATIVES = data; laMarkReady('initiatives'); renderTable(); renderBudgetTab(); refreshCampaignDrilldownIfOpen(); populateLeadCampaignSelects(); renderLeadsTable(); computeAndPublishLeadStats(); renderCampaignPerformance(); renderMarketingActionsTable(); refreshPlannerSetupIfOpen(); });
   unsubHealthDays   = watchHealthDays(data   => { ALL_HEALTH_DAYS = data; renderHealthDaysTable(); refreshPlannerSetupIfOpen(); });
   unsubTeamMembers  = watchTeamMembers(data  => { ALL_TEAM_MEMBERS = data; syncAgentDirectory(); renderLeadAutomationAgents(); renderTeamMembersTable(); populateAssignedToSelect(); populateAssignLeadSelect(); renderAgentPerformance(); refreshPlannerAccess(); });
@@ -8326,6 +8335,18 @@ window.toggleLeadAutomation = async function(el) {
     el.checked = !want;
     showToast('Could not change the switch: ' + e.message, true);
   } finally { el.disabled = false; }
+};
+
+// Settings → Update open pages. Writes the request into the settings document every open admin / call-center page
+// already watches (see reload-watch.js); this page ignores its own request.
+window.requestPagesReload = async function() {
+  if(!confirm('Ask every open admin and call-center page to reload?\n\nEach shows a banner with a 60-second countdown (and "Reload now" / "Not yet"). Pages that were already open before this feature shipped cannot hear it and need one manual reload.')) return;
+  const msg = document.getElementById('reload-req-msg');
+  try {
+    await saveLeadAutomation(newReloadRequest(), myMemberName() || currentAdminEmail);
+    if(msg) msg.textContent = 'Sent ✓ — open pages will show the reload banner within moments';
+    showToast('✓ Asked all open pages to reload');
+  } catch(e) { if(msg) msg.textContent = ''; showToast('Could not send: ' + e.message, true); }
 };
 
 // Classification for an automatic run. Also used by the pending sweep. Sets

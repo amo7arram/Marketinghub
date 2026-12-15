@@ -75,6 +75,8 @@ The Worker only forwards requests whose `Origin` (or, as a fallback, `Referer`) 
 │                          in the repo root, no other changes needed.
 ├── year-in-review.html    Public, no login, the one-page "Year in Review" report (§4.15) — reads
 │                          initiatives + the two public config aggregates through firebase-data.js
+├── reload-watch.js        Tiny shared module (§4.16): lets an admin ask every open admin / call-center
+│                          tab to reload after a deploy, through a field in config/lead_automation
 ├── logo.jpg               Shared logo asset
 └── docs/                  This documentation set
 ```
@@ -250,6 +252,10 @@ The social media manager sends a monthly calendar (Excel, Arabic). `calendar-imp
 - **Escaping:** everything an admin typed is escaped before it enters markup; links and images are used only if they are `http(s)`.
 - **Print:** `@media print` lays the page out at a fixed 1760px width and scales it (`zoom:.6`) to fit one A3 portrait sheet.
 - **Verification.** Run in a browser with the data layer stubbed (fixture of ~100 activities, a year of Metricool series and lead cohorts): headline numbers recounted independently and matching, cancelled / future-dated / last-year items excluded, a hostile title and a `javascript:` link neutralised, all-sources-failed / one-source-failed / empty states, phone width (no horizontal overflow), and the print rules injected as plain styles measured at 1056 × 1513px against A3's ~1062 × 1527px. **Not verified:** real Firestore data (the read quota was exhausted while this was built), an actual print dialog or PDF, and real Metricool image URLs (which may expire — a card whose image fails falls back to a branded tile).
+
+### 4.16 Resetting open tabs after a deploy — no server, no extra reads
+
+Static hosting cannot push anything to a browser, so a tab that was left open keeps the old code (the Dec 2026 quota incident was prolonged by exactly that). `reload-watch.js` + Settings → **Update open pages** solve it without a new listener or document: both pages already watch `config/lead_automation` (admin + agent readable, admin writable — no rules change), so the button writes `{ reloadAt, reloadBy }` there and each page calls `reloadWatch(cfg)` from its existing listener. Decisions: the first snapshot only records a baseline and a later *different* `reloadAt` triggers the banner — **no clock comparison**, so a wrong clock can never cause a reload loop; `reloadBy` (a random id per page load) lets the asking admin page ignore its own request; the banner has a 60 s countdown and "Not yet" (re-asks in 10 min) because an agent may be mid-edit; and it **never auto-reloads while `#quota-banner` is showing**, because with the quota used up saves are queued only in memory and a reload would discard them. Limit: only tabs that already contain this module can hear it — tabs open before it shipped need one manual reload. **Verification:** the real module and call-center page were run against a recording stub (baseline vs change, unrelated changes, single banner, countdown, reload exactly once, snooze, quota-banner guard, own request ignored, cleared request); not verified against live Firestore or with a real `location.reload()`.
 
 ### 4.10 Monthly Planner — AI planning with a human gate
 
