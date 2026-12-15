@@ -12,7 +12,11 @@ import { DEPARTMENTS, normalizePhone } from './firebase-data.js';
 // ── Tunables for the automatic sync ───────────────────────────────────────
 export const SYNC_OVERLAP_MS = 30 * 60 * 1000;   // re-examine the last 30 min each run, so a row that lands late in the sheet isn't missed
 export const SYNC_MAX_PER_RUN = 300;             // runaway guard: never import more than this in one run
-export const PRESENCE_FRESH_MS = 3 * 60 * 1000;  // an agent counts as "online" if seen in the last 3 minutes
+// QUOTA (Dec 2026): the heartbeat used to be one write a minute per agent, and every beat was pushed to every open
+// admin / call-center page (the whole agent_presence collection is watched) — the biggest steady drain on the free
+// plan. One beat per 5 minutes, and "online" lasts 8, so a missed beat doesn't flip an agent offline.
+export const PRESENCE_BEAT_MS = 5 * 60 * 1000;   // how often a call-center page writes its heartbeat
+export const PRESENCE_FRESH_MS = 8 * 60 * 1000;  // an agent counts as "online" if seen in the last 8 minutes
 export const SYNC_ASSIGN_BACKLOG_MAX = 100;      // unassigned auto-imported leads picked up per run
 export const SAME_SUBMISSION_DAYS = 2;           // a legacy lead (no source row id) this close in date to a row is treated as the same submission
 export const SYNC_MAX_SHEETS = 5;                // sheets the automatic sync will read per run
@@ -751,7 +755,9 @@ export function createLeadAutomationRunner(o) {
     // and campaigns. With an empty "existing leads" list every row in the sheet
     // would look new and the whole sheet would be imported a second time.
     if(o.isReady && !o.isReady()) return { skipped: 'not-ready' };
-    const intervalMs = Math.min(30, Math.max(1, Number(cfg.intervalMinutes) || 2)) * 60000;
+    // QUOTA (Dec 2026): each run is two writes to config/lead_sync_state, and each write is pushed to every open
+    // page. A saved 1 or 2-minute setting is therefore treated as 5 — the floor — so no setting can drain the quota.
+    const intervalMs = Math.min(30, Math.max(5, Number(cfg.intervalMinutes) || 5)) * 60000;
     const minIntervalMs = force ? 30000 : Math.round(intervalMs * 0.9);
     const state = o.getState() || {};
     if(state.lastRunAt && nowFn() - state.lastRunAt < minIntervalMs) return { skipped: 'recent' };

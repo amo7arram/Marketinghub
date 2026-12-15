@@ -1159,11 +1159,15 @@ tr.row-overdue:hover td{background:#FFD6D6}
 
           <div id="la-status" style="font-size:12px;background:var(--bg);border-radius:var(--radius);padding:10px 14px;margin-bottom:16px;line-height:1.7"></div>
 
-          <div oninput="markLeadAutomationDirty()" onchange="markLeadAutomationDirty()">
-            <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px">
-              <input type="checkbox" id="la-enabled" style="width:16px;height:16px;cursor:pointer">
-              <label for="la-enabled" style="font-size:13px;font-weight:700;color:var(--text);cursor:pointer">Automatic sync is ON</label>
-            </div>
+          <!-- MASTER SWITCH — saves by itself (not part of the "Save settings" form below). Off = the old, manual way of working. -->
+          <div style="display:flex;align-items:center;gap:12px;border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;margin-bottom:14px;background:var(--bg)">
+            <input type="checkbox" id="la-enabled" style="width:20px;height:20px;cursor:pointer;flex-shrink:0" onchange="toggleLeadAutomation(this)">
+            <label for="la-enabled" style="cursor:pointer;flex:1">
+              <span id="la-switch-label" style="font-size:13px;font-weight:700;color:var(--text)">Automatic lead sync is OFF</span>
+              <span style="display:block;font-size:10px;color:var(--text-3);line-height:1.5;margin-top:2px">Master switch — saves the moment you click it. <strong>Off</strong>: nothing runs in the background (no sheet checks, no agent heartbeat, no auto-assigning, and call-center pages stop checking), and leads come in only through <em>Upload Excel</em> or <em>Import from Google Sheet</em> on the Leads page and are assigned to agents by hand. Settings below are kept while it is off.</span>
+            </label>
+          </div>
+          <div id="la-body" oninput="markLeadAutomationDirty()" onchange="markLeadAutomationDirty()">
             <div class="field-group"><label class="field-label">Google Sheets to check <span style="color:var(--text-3);font-weight:400;font-size:11px">— each link must be shared as "Anyone with the link can view". A link ending in <code>#gid=…</code> reads that tab.</span></label>
               <div id="la-sheets" style="display:flex;flex-direction:column;gap:10px"></div>
               <button type="button" class="btn btn-sm" id="la-add-sheet" style="margin-top:8px" onclick="addLeadSheetRow()">＋ Add another sheet</button>
@@ -1177,7 +1181,7 @@ tr.row-overdue:hover td{background:#FFD6D6}
             </div>
             <div class="field-row">
               <div class="field-group"><label class="field-label">Check every</label>
-                <select class="field-select" id="la-interval"><option value="1">1 minute</option><option value="2">2 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option></select></div>
+                <select class="field-select" id="la-interval"><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option></select></div>
               <div class="field-group"><label class="field-label">Default department <span style="color:var(--text-3);font-weight:400;font-size:11px">— when it can't be classified</span></label>
                 <select class="field-select" id="la-dept"></select></div>
             </div>
@@ -1195,7 +1199,7 @@ tr.row-overdue:hover td{background:#FFD6D6}
               <div style="display:flex;align-items:flex-start;gap:8px;margin-bottom:12px">
                 <input type="checkbox" id="la-assign" style="width:16px;height:16px;margin-top:2px;cursor:pointer">
                 <label for="la-assign" style="font-size:12px;font-weight:600;color:var(--text-2);cursor:pointer">Auto-assign new leads to agents who are online
-                  <span style="display:block;font-weight:400;font-size:10px;color:var(--text-3);line-height:1.5">"Online" = their call-center page was open in the last 3 minutes. Each lead goes to the online agent with the fewest untouched leads.</span></label>
+                  <span style="display:block;font-weight:400;font-size:10px;color:var(--text-3);line-height:1.5">"Online" = their call-center page was open in the last 8 minutes. Each lead goes to the online agent with the fewest untouched leads.</span></label>
               </div>
               <div class="field-group"><label class="field-label">Max untouched leads per agent <span style="color:var(--text-3);font-weight:400;font-size:11px">— leave blank for no limit; once everyone is at the limit, leads wait unassigned</span></label>
                 <input class="field-input" type="number" id="la-cap" min="1" max="500" style="max-width:160px" placeholder="no limit"></div>
@@ -1206,7 +1210,7 @@ tr.row-overdue:hover td{background:#FFD6D6}
 
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
             <button class="btn btn-primary" id="la-save-btn" onclick="saveLeadAutomationForm()">Save settings</button>
-            <button class="btn" onclick="runLeadSyncNow()">⟳ Sync now</button>
+            <button class="btn" id="la-sync-now" onclick="runLeadSyncNow()">⟳ Sync now</button>
             <span id="la-msg" style="font-size:11px;color:var(--text-3)"></span>
           </div>
         </div>
@@ -1470,6 +1474,7 @@ tr.row-overdue:hover td{background:#FFD6D6}
       <div class="field-group" id="fld-contenttype-wrap"><label class="field-label">Content Type</label><select class="field-select" id="fld-contentType"></select></div>
       <div class="field-group" id="fld-printtype-wrap"><label class="field-label">Print Type</label><select class="field-select" id="fld-printType"></select></div>
       <div class="field-group" id="fld-postlink-wrap"><label class="field-label" id="fld-postlink-label">Post / Content Link</label><input class="field-input" id="fld-postLink" placeholder="https://..."></div>
+      <div class="field-group" id="fld-creativeimage-wrap"><label class="field-label">Ad Creative Image Link <span style="color:var(--text-3);font-weight:400;font-size:11px">— optional, a pasted image URL (https://…) shown in the public Year in Review's Creative Ads</span></label><input class="field-input" id="fld-creativeImageUrl" placeholder="https://..."></div>
       <div class="field-group" id="fld-agentscript-wrap">
         <label class="field-label">Agent Script <span style="color:var(--text-3);font-weight:400;font-size:11px">— shown to agents before calling leads from this campaign, 1-2 paragraphs max</span></label>
         <textarea class="field-textarea" id="fld-agentScript" style="min-height:70px" placeholder="e.g. This lead came from our Women's Health Ramadan campaign on Instagram, offering 20% off maternity packages. Mention the free consultation add-on."></textarea>
@@ -2259,7 +2264,7 @@ import {
   normalizePhone, normalizeAllLeadPhones, fixCorruptedLeadYears, updateLeadEntities,
   watchMarketingActions, addMarketingAction, updateMarketingAction, deleteMarketingAction, ACTION_STATUSES,
   CONTACT_STATUSES, OUTCOMES, CONTACT_STATUS_COLORS, OUTCOME_COLORS, CLOSURE_REASONS,
-  fetchGoogleSheetCSV, parseGoogleSheetId, setLeadStats,
+  fetchGoogleSheetCSV, parseGoogleSheetId, setLeadStats, getLeadStats,
   getDepartmentRevenueEstimates, setDepartmentRevenueEstimates, watchDepartmentRevenueEstimates,
   watchEntityProfiles, saveEntityProfile,
   watchLeadAutomation, saveLeadAutomation, watchLeadSyncState, acquireLeadSyncLock, finishLeadSyncRun, watchAgentPresence,
@@ -2472,6 +2477,7 @@ watchAuth(async user => {
     if(unsubLeadAutomation) unsubLeadAutomation();
     if(unsubLeadSyncState) unsubLeadSyncState();
     if(unsubAgentPresence) unsubAgentPresence();
+    unsubLeadSyncState = null; unsubAgentPresence = null; // so laApplyGate() re-attaches them on the next sign-in
     LEAD_AUTOMATION = null; LEAD_SYNC_STATE = null; AGENT_PRESENCE = []; laDirty = false;
     knownRequestIds = null;
     closeUserRequests(); closeRequestDetail(); // no one's request data may stay on screen behind the login
@@ -2497,9 +2503,9 @@ watchAuth(async user => {
 
 function initData() {
   populateStaticSelects();
-  unsubLeadAutomation = watchLeadAutomation(data => { hcNoteChange('lead_automation'); LEAD_AUTOMATION = data; syncAgentDirectory(); loadLeadAutomationForm(); renderLeadAutomationStatus(); laMarkReady('cfg'); });
-  unsubLeadSyncState  = watchLeadSyncState(data => { hcNoteChange('lead_sync_state'); LEAD_SYNC_STATE = data; renderLeadAutomationStatus(); });
-  unsubAgentPresence  = watchAgentPresence(list => { AGENT_PRESENCE = list; renderLeadAutomationStatus(); laMarkReady('presence'); onAgentPresenceChanged(); });
+  // Only the one-document settings listener is always on. The lease document and the whole agent_presence collection
+  // are attached by laApplyGate() ONLY while the Lead Automation master switch is on (they are most of its cost).
+  unsubLeadAutomation = watchLeadAutomation(data => { hcNoteChange('lead_automation'); LEAD_AUTOMATION = data; laApplyGate(); syncAgentDirectory(); loadLeadAutomationForm(); renderLeadAutomationStatus(); laMarkReady('cfg'); });
   unsubInitiatives  = watchInitiatives(data  => { ALL_INITIATIVES = data; laMarkReady('initiatives'); renderTable(); renderBudgetTab(); refreshCampaignDrilldownIfOpen(); populateLeadCampaignSelects(); renderLeadsTable(); computeAndPublishLeadStats(); renderCampaignPerformance(); renderMarketingActionsTable(); refreshPlannerSetupIfOpen(); });
   unsubHealthDays   = watchHealthDays(data   => { ALL_HEALTH_DAYS = data; renderHealthDaysTable(); refreshPlannerSetupIfOpen(); });
   unsubTeamMembers  = watchTeamMembers(data  => { ALL_TEAM_MEMBERS = data; syncAgentDirectory(); renderLeadAutomationAgents(); renderTeamMembersTable(); populateAssignedToSelect(); populateAssignLeadSelect(); renderAgentPerformance(); refreshPlannerAccess(); });
@@ -2774,6 +2780,7 @@ window.selectType = function(type) {
   show('fld-physicianname-wrap',     type==='Physician Video');
   show('fld-parentcampaign-wrap',    !isCampaign);
   show('fld-postlink-wrap',          isCampaign || type==='SM Content' || type==='Event' || type==='Print' || type==='Physician Video' || type==='Paid Media');
+  show('fld-creativeimage-wrap',     type==='Paid Media');
   show('fld-agentscript-wrap',       isCampaign);
   show('fld-caption-gen-wrap',       type==='Event' || type==='SM Content' || type==='Print' || type==='Physician Video');
   show('fld-perf-wrap',              isCampaign || type==='SM Content' || type==='Physician Video' || type==='Paid Media');
@@ -2835,6 +2842,7 @@ window.openForm = function(initiative=null) {
   document.getElementById('fld-physicianName').value = initiative?.physicianName || '';
   document.getElementById('fld-parentCampaign').value = initiative?.parentCampaignId || '';
   document.getElementById('fld-postLink').value = initiative?.postLink || '';
+  document.getElementById('fld-creativeImageUrl').value = initiative?.creativeImageUrl || '';
   document.getElementById('fld-agentScript').value = initiative?.agentScript || '';
   // Load previously generated/saved captions, if any
   if(initiative?.captionEN || initiative?.captionAR) {
@@ -2932,6 +2940,7 @@ window.saveInitiative = async function() {
     physicianName: document.getElementById('fld-physicianName').value.trim(),
     parentCampaignId: document.getElementById('fld-parentCampaign').value || null,
     postLink: document.getElementById('fld-postLink').value.trim(),
+    creativeImageUrl: currentType === 'Paid Media' ? document.getElementById('fld-creativeImageUrl').value.trim() : '',
     agentScript: document.getElementById('fld-agentScript').value.trim(),
     captionEN:       document.getElementById('gen-caption-en').value.trim() || null,
     captionAR:       document.getElementById('gen-caption-ar').value.trim() || null,
@@ -8270,6 +8279,55 @@ function laMarkReady(k) {
   }
 }
 
+// ── MASTER SWITCH (config/lead_automation.enabled) ────────────────────────
+// ON  → this page listens to the lease document and to agent presence, and the runner may check the sheet.
+// OFF → neither listener exists (they are most of the automation's quota cost), nothing is written in the
+//       background, and the runner's tick() returns at once ('disabled'). Manual Upload Excel / Import from
+//       Google Sheet / Assign to agent are separate code paths and never depend on this switch.
+function laApplyGate() {
+  const on = !!(LEAD_AUTOMATION && LEAD_AUTOMATION.enabled);
+  if(on) {
+    if(!unsubLeadSyncState) unsubLeadSyncState = watchLeadSyncState(data => { hcNoteChange('lead_sync_state'); LEAD_SYNC_STATE = data; renderLeadAutomationStatus(); });
+    if(!unsubAgentPresence) {
+      laKickedOnce = false; // switched on (or first load): run the first check as soon as presence has arrived
+      unsubAgentPresence = watchAgentPresence(list => { AGENT_PRESENCE = list; renderLeadAutomationStatus(); laMarkReady('presence'); onAgentPresenceChanged(); });
+    }
+  } else {
+    if(unsubLeadSyncState) { unsubLeadSyncState(); unsubLeadSyncState = null; }
+    if(unsubAgentPresence) { unsubAgentPresence(); unsubAgentPresence = null; }
+    LEAD_SYNC_STATE = null; AGENT_PRESENCE = []; laReady.presence = false; laPrevPresence = new Map();
+  }
+}
+// Greys out the settings below the switch while it is off (still editable, so a sheet can be set up before turning it on).
+function laApplyOffState() {
+  const on = !!(LEAD_AUTOMATION && LEAD_AUTOMATION.enabled);
+  const body = document.getElementById('la-body'); if(body) body.style.opacity = on ? '' : '.55';
+  const lbl = document.getElementById('la-switch-label'); if(lbl) lbl.textContent = on ? 'Automatic lead sync is ON' : 'Automatic lead sync is OFF — manual import and assignment only';
+  const sn = document.getElementById('la-sync-now'); if(sn) sn.disabled = !on;
+}
+window.toggleLeadAutomation = async function(el) {
+  const want = el.checked;
+  if(want) {
+    const c = LEAD_AUTOMATION || {};
+    if(!getSheets(c).length || !c.defaultDepartment) {
+      el.checked = false;
+      showToast('Add a Google Sheet link and a default department below, press Save settings, then turn it on', true);
+      return;
+    }
+  } else if(!confirm('Turn automatic lead sync OFF?\n\n• No more automatic sheet checks, agent heartbeat or auto-assigning — on any page, including call-center pages.\n• Leads then come only from "Upload Excel" or "Import from Google Sheet" on the Leads page, and you assign them to agents by hand.\n• Leads already waiting unassigned stay as they are.\n\nYou can turn it back on at any time; your settings are kept.')) {
+    el.checked = true;
+    return;
+  }
+  el.disabled = true;
+  try {
+    await saveLeadAutomation({ enabled: want }, myMemberName() || currentAdminEmail);
+    showToast(want ? '✓ Automatic lead sync is ON' : '✓ Automatic lead sync is OFF — manual import and assignment only');
+  } catch(e) {
+    el.checked = !want;
+    showToast('Could not change the switch: ' + e.message, true);
+  } finally { el.disabled = false; }
+};
+
 // Classification for an automatic run. Also used by the pending sweep. Sets
 // department/departmentSource on rows it can place and _aiFailed on rows it
 // tried but couldn't (API error, skipped, or over the per-run cap) — a row
@@ -8368,7 +8426,7 @@ function laDesiredDirectory() {
 let laLastDirWriteAt = 0;
 function laDirKey(dir) { return (dir || []).map(a => `${a && a.uid}|${a && a.name}`).sort().join('\n'); }
 function syncAgentDirectory() {
-  if(!LEAD_AUTOMATION || !ALL_TEAM_MEMBERS.length) return;
+  if(!LEAD_AUTOMATION || !LEAD_AUTOMATION.enabled || !ALL_TEAM_MEMBERS.length) return; // master switch off = no background writes
   const want = laDesiredDirectory();
   if(laDirKey(want) === laDirKey(LEAD_AUTOMATION.agentDirectory)) return;
   if(Date.now() - laLastDirWriteAt < 10 * 60 * 1000) return; // brake: whatever the comparison says, no write loop can ever form again
@@ -8479,12 +8537,13 @@ function loadLeadAutomationForm() {
   if(!document.getElementById('la-enabled')) return;
   laFillSelects();
   renderLeadAutomationAgents();
+  document.getElementById('la-enabled').checked = !!(LEAD_AUTOMATION && LEAD_AUTOMATION.enabled === true); // the switch saves itself, so it is never "unsaved" and always follows the stored value
+  laApplyOffState();
   if(laDirty) return; // never overwrite what's being typed
   const c = LEAD_AUTOMATION || {};
-  document.getElementById('la-enabled').checked = c.enabled === true;
   laSetSheetRows(getSheets(c));
   document.getElementById(c.startFromMode === 'all' ? 'la-start-all' : 'la-start-new').checked = true;
-  document.getElementById('la-interval').value = String(c.intervalMinutes || 2);
+  document.getElementById('la-interval').value = String(Math.max(5, c.intervalMinutes || 5)); // 5 min is the floor (quota) — an old 1/2-minute setting shows as 5
   document.getElementById('la-dept').value = c.defaultDepartment || '';
   document.getElementById('la-entity').value = c.defaultEntity || '';
   document.getElementById('la-ai').checked = false;                           // AI classification is paused (AI_DEPT_ENABLED in lead-sync.js)
@@ -8537,7 +8596,7 @@ window.saveLeadAutomationForm = async function() {
       enabled, sheets,
       // sheetUrl/startFromMs mirror the FIRST sheet — read by any page that hasn't been refreshed since multi-sheet support
       sheetUrl: sheets.length ? sheets[0].url : '', startFromMs: sheets.length ? sheets[0].startFromMs : null,
-      intervalMinutes: parseInt($('la-interval').value, 10) || 2,
+      intervalMinutes: Math.max(5, parseInt($('la-interval').value, 10) || 5),
       defaultDepartment, defaultEntity: $('la-entity').value,
       classifyWithAI: false, autoAssign: $('la-assign').checked,
       maxUntouchedPerAgent: cap, excludedAgentUids,
@@ -8581,7 +8640,7 @@ function renderLeadAutomationStatus() {
   if(box) {
     const lines = [];
     lines.push(!cfg ? '⚪ <strong>Not set up yet.</strong> Fill in the settings below and turn it on.'
-      : cfg.enabled ? '🟢 <strong>Automatic sync is ON</strong>' : '⚪ <strong>Automatic sync is OFF</strong>');
+      : cfg.enabled ? '🟢 <strong>Automatic sync is ON</strong>' : '⚪ <strong>Automatic sync is OFF</strong> — nothing runs in the background. Leads come in through Upload Excel / Import from Google Sheet on the Leads page and are assigned by hand.');
     if(syncing) lines.push(`⟳ Syncing right now (${esc(st.holderName || 'a browser')})…`);
     if(st.lastRunAt) {
       lines.push(`Last check: <strong>${laAgo(st.lastRunAt)}</strong>${r && r.runBy ? ` · by ${esc(r.runBy)} (${esc(r.runPage || '')} page)` : ''}`);
@@ -8598,7 +8657,7 @@ function renderLeadAutomationStatus() {
         `<span style="font-size:11px;color:var(--text-3)">Columns${r.sheets.length > 1 ? ` in ${esc(s.label)}` : ''}: Ad name ← <strong>${esc(s.map.adName) || 'none found'}</strong> · Comment ← <strong>${esc(s.map.comment) || 'none found'}</strong> · Department ← <strong>${esc(s.map.department) || 'none (default department)'}</strong> · Entity ← <strong>${esc(s.map.entity) || 'none (default entity)'}</strong> · Campaign ← <strong>${esc(s.map.campaign) || 'none found'}</strong></span>`));
       if(r && Array.isArray(r.entityUnmapped) && r.entityUnmapped.length) lines.push(`<span style="color:var(--orange)">⚠ Entity wording not recognised (those leads got the default entity): ${r.entityUnmapped.map(v => '“' + esc(v) + '”').join(', ')}</span>`);
     } else if(cfg && cfg.enabled) lines.push('Waiting for the first check…');
-    lines.push(`Agents online now: <strong>${online.length}</strong>${online.length ? ' — ' + online.map(a => esc(a.name)).join(', ') : ' <span style="color:var(--text-3)">(new leads wait unassigned until one appears)</span>'}`);
+    if(cfg && cfg.enabled) lines.push(`Agents online now: <strong>${online.length}</strong>${online.length ? ' — ' + online.map(a => esc(a.name)).join(', ') : ' <span style="color:var(--text-3)">(new leads wait unassigned until one appears)</span>'}`);
     box.innerHTML = lines.join('<br>');
   }
   if(chip) {
@@ -11125,14 +11184,26 @@ function computeCampaignStats() {
   }).sort((a,b) => b.leads - a.leads);
 }
 
-let _statsDebounce = null;
-function computeAndPublishLeadStats() {
+// QUOTA (Dec 2026): this used to write config/lead_stats on EVERY leads / initiatives update, from EVERY open admin
+// page — and each write is pushed to every open public page. Now it writes only when the numbers really changed
+// (compared as order-insensitive text, see CLAUDE.md lesson 10), compares with what is already published before the
+// first write on a page (so just opening admin writes nothing), and writes at most once per STATS_MIN_GAP_MS.
+let _statsDebounce = null, _statsLastKey = null, _statsLastWriteAt = 0;
+const STATS_MIN_GAP_MS = 5 * 60 * 1000;
+function statsKey(v) {
+  if(Array.isArray(v)) return '[' + v.map(statsKey).join(',') + ']';
+  if(v && typeof v === 'object') return '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + statsKey(v[k])).join(',') + '}';
+  return JSON.stringify(v === undefined ? null : v);
+}
+function computeAndPublishLeadStats(delayMs) {
   // Debounce — leads/initiatives can both fire in quick succession on load
   clearTimeout(_statsDebounce);
   _statsDebounce = setTimeout(async () => {
     try {
       const total = ALL_LEADS.length;
-      if(total === 0) { await setLeadStats({ total:0 }); return; }
+      // No leads loaded (still loading, or the leads listener failed) is NOT "zero leads": publishing { total:0 }
+      // would wipe the public numbers for everyone. Skip instead.
+      if(total === 0) return;
 
       const counts = { Untouched:0, Reached:0, Unreached:0, Missed:0 };
       const outcomeCounts = { 'Pending':0, 'Open File':0, 'Booked':0, 'Closed - Unsuccessful':0 };
@@ -11186,7 +11257,7 @@ function computeAndPublishLeadStats() {
         }
       });
 
-      await setLeadStats({
+      const payload = {
         total,
         untouched: counts.Untouched, reached: counts.Reached,
         unreached: counts.Unreached, missed: counts.Missed,
@@ -11194,9 +11265,23 @@ function computeAndPublishLeadStats() {
         closedUnsuccessful: outcomeCounts['Closed - Unsuccessful'],
         byDepartment: byDept, byEntity, bySource, byMonth, byMonthDept, byMonthEntity, byMonthCampaign,
         campaigns: computeCampaignStats(),
-      });
+      };
+      const key = statsKey(payload);
+      if(key === _statsLastKey) return; // nothing changed since this page last looked — no write
+      if(_statsLastKey === null) {
+        // First time on this page: is what is already published the same? One read instead of a write that
+        // every open public page would then receive.
+        try {
+          const remote = await getLeadStats();
+          if(remote) { const { updatedAt, ...rest } = remote; if(statsKey(rest) === key) { _statsLastKey = key; return; } }
+        } catch(e) { /* unreadable (e.g. quota) — fall through; the write below will queue or fail the same way */ }
+      }
+      const wait = STATS_MIN_GAP_MS - (Date.now() - _statsLastWriteAt);
+      if(wait > 0) { computeAndPublishLeadStats(wait + 1000); return; } // too soon after the last write: try again with fresh numbers when the gap is over
+      _statsLastKey = key; _statsLastWriteAt = Date.now();
+      await setLeadStats(payload);
     } catch(e) { console.error('computeAndPublishLeadStats failed:', e); }
-  }, 800);
+  }, delayMs || 800);
 }
 
 // ── TOAST ─────────────────────────────────────────────────────────────

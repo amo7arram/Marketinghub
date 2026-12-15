@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>IMC Marketing — One Year in Review</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=IBM+Plex+Sans:wght@300;400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --navy:#00539B;--navy-dk:#003766;--gold:#C8A96E;--bg:#F0F2F7;--surface:#fff;--border:#E2E6F0;
+  --text:#0F1423;--text-2:#3D4460;--text-3:#6B7390;--green:#1DB87A;--sky:#00A3D9;
+  --radius:12px;--shadow:0 1px 4px rgba(15,20,35,.07);--shadow-lg:0 10px 30px rgba(15,20,35,.12);
+}
+html{-webkit-text-size-adjust:100%}
+body{font-family:'IBM Plex Sans',sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.5;
+  -webkit-print-color-adjust:exact;print-color-adjust:exact}
+.ar{font-family:'IBM Plex Sans Arabic',sans-serif;direction:rtl}
+.hidden{display:none !important}
+a{color:var(--navy)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+
+.sheet{max-width:1080px;margin:0 auto;padding:0 16px 40px}
+
+/* TOP BAR */
+.bar{display:flex;align-items:center;gap:12px;padding:14px 4px}
+.bar img{height:30px;display:block}
+.bar-title{font-family:'Syne',sans-serif;font-weight:800;font-size:13px;flex:1;color:var(--text);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.btn{font:600 12px 'IBM Plex Sans',sans-serif;color:var(--navy);background:var(--surface);border:1px solid var(--border);
+  border-radius:20px;padding:7px 14px;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--navy);color:#fff;border-color:var(--navy)}
+
+/* HERO */
+.hero{background:linear-gradient(135deg,var(--navy) 0%,var(--navy-dk) 100%);color:#fff;border-radius:18px;
+  padding:38px 32px 34px;position:relative;overflow:hidden}
+.hero::after{content:"";position:absolute;right:-70px;top:-70px;width:260px;height:260px;border-radius:50%;
+  border:34px solid rgba(200,169,110,.22)}
+.hero-kicker{font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);margin-bottom:10px}
+.hero h1{font-family:'Syne',sans-serif;font-weight:800;font-size:clamp(30px,6vw,50px);line-height:1.05;margin-bottom:10px}
+.hero h1 span{color:var(--gold)}
+.hero-sub{font-size:14px;color:#D9E8F5;max-width:560px}
+.hero-ar{display:inline-block;font-size:15px;color:var(--gold);margin-top:10px;font-weight:600}
+.hero-range{display:inline-block;margin-top:18px;font-size:12px;font-weight:600;padding:6px 14px;border-radius:20px;
+  background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22)}
+
+/* KPI STRIP */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:-22px 18px 0;position:relative;z-index:2}
+.kpi{background:var(--surface);border-radius:var(--radius);box-shadow:var(--shadow-lg);padding:16px 16px 14px;border-top:3px solid var(--gold)}
+.kpi-num{font-family:'Syne',sans-serif;font-weight:800;font-size:30px;line-height:1.1;color:var(--navy)}
+.kpi-label{font-size:12px;font-weight:600;color:var(--text-2);margin-top:4px}
+.kpi-sub{font-size:11px;color:var(--text-3);margin-top:1px}
+
+/* HIGHLIGHT RIBBON */
+.ribbon{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 0}
+.ribbon-chip{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:7px 14px;font-size:12px;color:var(--text-2);box-shadow:var(--shadow)}
+.ribbon-chip b{color:var(--navy)}
+
+/* SECTIONS */
+.section{background:var(--surface);border-radius:16px;box-shadow:var(--shadow);padding:24px 24px 26px;margin-top:18px;break-inside:avoid}
+.sec-head{display:flex;align-items:baseline;gap:12px;margin-bottom:18px;flex-wrap:wrap}
+.sec-no{font-family:'Syne',sans-serif;font-weight:800;font-size:13px;color:var(--gold);letter-spacing:.08em}
+.sec-title{font-family:'Syne',sans-serif;font-weight:800;font-size:21px;color:var(--text)}
+.sec-lede{font-size:13px;color:var(--text-3);flex-basis:100%;margin-top:-4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:26px}
+.sub-title{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3);margin-bottom:10px}
+
+/* TILES */
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:10px}
+.tile{background:var(--bg);border-radius:10px;padding:11px 12px}
+.tile-ico{font-size:16px;line-height:1;margin-bottom:5px}
+.tile-num{font-family:'Syne',sans-serif;font-weight:800;font-size:22px;color:var(--navy);line-height:1.15}
+.tile-label{font-size:12px;color:var(--text-2);font-weight:500}
+.tile-sub{font-size:11px;color:var(--text-3)}
+.up{color:#0E8F5F;font-weight:600}
+
+/* COLUMN BARS */
+.cols{display:flex;align-items:flex-end;gap:6px;height:130px;padding-top:6px}
+.col{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}
+.col-val{font-size:10px;color:var(--text-3);margin-bottom:3px;white-space:nowrap}
+.col-bar{width:100%;max-width:38px;border-radius:5px 5px 0 0;background:var(--navy);min-height:2px}
+.col.peak .col-bar{background:var(--gold)}
+.col-lab{font-size:10px;color:var(--text-3);margin-top:5px}
+.cols-empty{font-size:12px;color:var(--text-3);padding:30px 0;text-align:center}
+
+/* HORIZONTAL BARS */
+.hb{display:grid;grid-template-columns:minmax(80px,150px) 1fr auto;align-items:center;gap:10px;margin-bottom:8px;font-size:12px}
+.hb-lab{color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hb-track{background:var(--bg);border-radius:6px;height:10px;overflow:hidden}
+.hb-fill{height:100%;background:linear-gradient(90deg,var(--navy),var(--sky));border-radius:6px}
+.hb-val{font-weight:600;color:var(--text);min-width:28px;text-align:right}
+
+/* FUNNEL */
+.funnel{margin-bottom:6px}
+.fn-row{display:grid;grid-template-columns:90px 1fr 80px;align-items:center;gap:10px;margin-bottom:8px;font-size:12px}
+.fn-track{background:var(--bg);border-radius:8px;height:26px;overflow:hidden}
+.fn-fill{height:100%;border-radius:8px;display:flex;align-items:center;padding-left:10px;color:#fff;font-weight:700;font-size:12px;min-width:34px}
+.fn-pct{color:var(--text-3);font-size:11px}
+
+/* CAMPAIGN LIST */
+.camp{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border);font-size:13px}
+.camp:last-child{border-bottom:none}
+.camp-rank{font-family:'Syne',sans-serif;font-weight:800;color:var(--gold);width:18px}
+.camp-name{flex:1;font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.camp-num{font-size:12px;color:var(--text-2);white-space:nowrap}
+.camp-num b{color:var(--navy)}
+
+/* CONTENT / AD CARDS */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;box-shadow:var(--shadow)}
+.card-img{aspect-ratio:1/1;background:linear-gradient(135deg,var(--navy),var(--navy-dk));position:relative;overflow:hidden}
+.card-img img{width:100%;height:100%;object-fit:cover;display:block}
+.card-img .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:30px;color:rgba(255,255,255,.55)}
+.card-body{padding:12px 13px 13px;display:flex;flex-direction:column;gap:6px;flex:1}
+.card-title{font-size:13px;font-weight:600;line-height:1.35;color:var(--text)}
+.card-meta{font-size:11px;color:var(--text-3)}
+.card-link{margin-top:auto;font-size:12px;font-weight:600;text-decoration:none}
+.card-link:hover{text-decoration:underline}
+.pills{display:flex;flex-wrap:wrap;gap:5px}
+.pill{font-size:10px;font-weight:700;letter-spacing:.03em;padding:3px 9px;border-radius:20px;background:#E4EDFF;color:var(--navy)}
+.pill.gold{background:#F6EEDC;color:#7A5A12}
+.card-stats{display:flex;gap:12px;font-size:11px;color:var(--text-2)}
+.card-stats b{color:var(--navy)}
+
+.platform-row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.plat{background:var(--bg);border-radius:10px;padding:8px 14px;font-size:12px;color:var(--text-2)}
+.plat b{font-family:'Syne',sans-serif;font-size:18px;color:var(--navy);margin-right:5px}
+
+/* STATES */
+.skel{background:linear-gradient(90deg,var(--border) 25%,#EDEFF5 37%,var(--border) 63%);background-size:400% 100%;animation:shimmer 1.4s ease infinite;border-radius:12px}
+@keyframes shimmer{0%{background-position:100% 50%}100%{background-position:0 50%}}
+.notice{background:#FFF8E6;border:1px solid #F0DDA8;color:#6B4E00;border-radius:10px;padding:10px 14px;font-size:12px;margin-top:14px}
+.state{background:var(--surface);border-radius:16px;box-shadow:var(--shadow);padding:50px 24px;text-align:center;color:var(--text-2);margin-top:18px}
+.state h2{font-family:'Syne',sans-serif;font-size:20px;margin-bottom:8px}
+
+.foot{text-align:center;font-size:11px;color:var(--text-3);margin-top:26px;line-height:1.8}
+.foot b{color:var(--text-2)}
+.fine{font-size:11px;color:var(--text-3);margin-top:12px}
+
+@media (max-width:760px){
+  .hero{padding:30px 22px 30px}
+  .kpis{margin:-18px 6px 0}
+  .two{grid-template-columns:1fr;gap:24px}
+  .section{padding:20px 16px 22px}
+  .hb{grid-template-columns:minmax(70px,110px) 1fr auto}
+  .fn-row{grid-template-columns:70px 1fr 64px}
+}
+@media (max-width:520px){.bar-title{display:none}.bar img{margin-right:auto}}
+@media (prefers-reduced-motion:reduce){.skel{animation:none}}
+
+/* PRINT / SAVE AS PDF — one A3 sheet. The page is laid out at a fixed wide
+   width (so it comes out short) and then scaled down to the paper width:
+   A3 minus margins is ~1062px, 1760px × .6 ≈ 1056px. Effort and Reach sit side
+   by side. The buttons and notices stay out of the PDF. */
+.duo{display:block}
+@page{size:A3 portrait;margin:8mm}
+@media print{
+  body{background:#fff}
+  .noprint{display:none !important}
+  .sheet{width:1760px;max-width:none;padding:0;zoom:.6}
+  .hero{padding:22px 32px 28px}
+  .hero-sub,.hero-ar{display:none}
+  .hero h1{font-size:44px;margin-bottom:0}
+  .duo{display:grid;grid-template-columns:1fr 1fr;gap:0 18px;align-items:start}
+  .duo .two{grid-template-columns:1fr;gap:18px}
+  .cards{grid-template-columns:repeat(6,1fr)}
+  .card-img{aspect-ratio:3/2}
+  .section{padding:16px 20px 18px;margin-top:14px}
+  .sec-head{margin-bottom:12px}
+  .cols{height:104px}
+  .ribbon{margin-top:14px}
+  .section,.kpi,.card{box-shadow:none;border:1px solid var(--border)}
+  .kpis{margin-top:-18px}
+}
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <div class="bar noprint">
+    <img src="logo.jpg" alt="IMC">
+    <div class="bar-title">Marketing &amp; Business Development</div>
+    <a class="btn" href="index.html">← Back to the Hub</a>
+    <button class="btn" type="button" onclick="window.print()">Save as PDF</button>
+  </div>
+
+  <header class="hero">
+    <div class="hero-kicker">International Medical Center · Marketing &amp; BD</div>
+    <h1><span id="hero-year">2026</span><br>One Year in Review</h1>
+    <p class="hero-sub">What the team made, who it reached, and the patients it brought through our doors — in one page.</p>
+    <div class="hero-ar ar">حصاد عام <span id="hero-year-ar">٢٠٢٦</span></div>
+    <div class="hero-range hidden" id="hero-range"></div>
+  </header>
+
+  <div id="loading">
+    <div class="skel" style="height:96px;margin:-22px 18px 0;position:relative"></div>
+    <div class="skel" style="height:220px;margin-top:18px"></div>
+    <div class="skel" style="height:220px;margin-top:18px"></div>
+  </div>
+
+  <div id="error" class="state hidden">
+    <h2>The numbers aren't available right now</h2>
+    <p>We couldn't load the data for this report. Please try again in a little while.</p>
+  </div>
+
+  <div id="empty" class="state hidden">
+    <h2>Nothing to show yet</h2>
+    <p>There is no recorded activity for this year yet — please check back soon.</p>
+  </div>
+
+  <main id="report" class="hidden"></main>
+
+  <div class="foot hidden" id="foot"></div>
+</div>
+
+<script type="module">
+import { getInitiatives, getLeadStats, getMetricoolStats, metricoolMonthlyValue } from './firebase-data.js';
+
+// ── Which year, and "up to when" ─────────────────────────────────────────────
+// Fixed to 2026 (this is the 2026 report) so it still reads correctly in
+// January 2027; ?year= lets a future year reuse the page. Activities that are
+// scheduled after "today" are not counted — a review reports what happened.
+const qYear = parseInt(new URLSearchParams(location.search).get('year'), 10);
+const YEAR = (qYear >= 2020 && qYear <= 2100) ? qYear : 2026;
+const pad = n => String(n).padStart(2, '0');
+const now = new Date();
+const TODAY = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
+const CAP = TODAY < `${YEAR}-12-31` ? TODAY : `${YEAR}-12-31`;
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const MON = MONTHS.map(m => m.slice(0,3));
+
+// ── Small helpers ────────────────────────────────────────────────────────────
+// Everything an admin typed is escaped before it enters markup, and links /
+// images are only used if they are http(s) — this page is public.
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeUrl = u => { try { const x = new URL(String(u || '').trim()); return (x.protocol === 'https:' || x.protocol === 'http:') ? x.href : ''; } catch { return ''; } };
+const num = v => (typeof v === 'number' && isFinite(v)) ? v : null;
+const nf = new Intl.NumberFormat('en-US');
+const full = v => v == null ? '—' : nf.format(Math.round(v));
+const compact = v => {
+  if (v == null) return '—';
+  const a = Math.abs(v);
+  if (a >= 1e6) return (v/1e6).toFixed(a >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M';
+  if (a >= 1e4) return Math.round(v/1e3) + 'K';
+  if (a >= 1e3) return (v/1e3).toFixed(1).replace(/\.0$/, '') + 'K';
+  return nf.format(Math.round(v));
+};
+const pct = (a, b) => (a != null && b) ? Math.round(a / b * 100) : null;
+const monthName = ym => MONTHS[parseInt(ym.slice(5, 7), 10) - 1];
+const arDigits = s => String(s).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+const sum = arr => arr.reduce((s, v) => s + v, 0);
+
+// Column chart: [{label, value}], the tallest column is gold.
+function columns(items, fmt = compact, ariaLabel = '') {
+  const vals = items.map(i => i.value).filter(v => v != null);
+  if (!vals.length || Math.max(...vals) <= 0) return '<div class="cols-empty">No data recorded yet</div>';
+  const max = Math.max(...vals);
+  return `<div class="cols" role="img" aria-label="${esc(ariaLabel)}">` + items.map(i => {
+    const v = i.value;
+    const h = v == null ? 0 : Math.max(2, Math.round(v / max * 100));
+    return `<div class="col${v === max ? ' peak' : ''}" title="${esc(i.label)}: ${v == null ? 'no data' : esc(full(v))}">
+      <div class="col-val">${v == null ? '' : esc(fmt(v))}</div>
+      <div class="col-bar" style="height:${h}%"></div>
+      <div class="col-lab">${esc(i.label)}</div></div>`;
+  }).join('') + '</div>';
+}
+function hbars(items, fmt = full) {
+  if (!items.length) return '<div class="cols-empty">No data recorded yet</div>';
+  const max = Math.max(...items.map(i => i.value), 1);
+  return items.map(i => `<div class="hb"><div class="hb-lab" title="${esc(i.label)}">${esc(i.label)}</div>
+    <div class="hb-track"><div class="hb-fill" style="width:${Math.max(3, Math.round(i.value / max * 100))}%"></div></div>
+    <div class="hb-val">${esc(fmt(i.value))}</div></div>`).join('');
+}
+const section = (no, title, lede, inner) => `<section class="section" aria-labelledby="s${no}">
+  <div class="sec-head"><span class="sec-no">${no}</span><h2 class="sec-title" id="s${no}">${esc(title)}</h2>${lede ? `<div class="sec-lede">${esc(lede)}</div>` : ''}</div>${inner}</section>`;
+const tile = (ico, n, label, sub) => `<div class="tile"><div class="tile-ico" aria-hidden="true">${ico}</div>
+  <div class="tile-num">${esc(n)}</div><div class="tile-label">${esc(label)}</div>${sub ? `<div class="tile-sub">${sub}</div>` : ''}</div>`;
+
+// ── Load ─────────────────────────────────────────────────────────────────────
+const show = id => ['loading', 'error', 'empty', 'report'].forEach(x => document.getElementById(x).classList.toggle('hidden', x !== id));
+
+async function init() {
+  document.getElementById('hero-year').textContent = YEAR;
+  document.getElementById('hero-year-ar').textContent = arDigits(YEAR);
+  document.title = `IMC Marketing — ${YEAR} One Year in Review`;
+
+  // One-shot reads (no live listeners): each visit costs one read per
+  // document and no more. Each source fails on its own — a section whose data
+  // could not be loaded is left out rather than shown as zero.
+  const [a, b, c] = await Promise.allSettled([getInitiatives(), getLeadStats(), getMetricoolStats()]);
+  if (a.status === 'rejected' && b.status === 'rejected' && c.status === 'rejected') { show('error'); return; }
+  const failed = [];
+  if (a.status === 'rejected') failed.push('activities');
+  if (b.status === 'rejected') failed.push('leads');
+  if (c.status === 'rejected') failed.push('social media');
+  render({
+    inits: a.status === 'fulfilled' ? a.value : null,
+    lead:  b.status === 'fulfilled' ? b.value : null,
+    ms:    c.status === 'fulfilled' ? c.value : null,
+    failed,
+  });
+}
+
+function render({ inits, lead, ms, failed }) {
+  const ym = m => `${YEAR}-${pad(m)}`;
+
+  // ── Activities (the effort) ────────────────────────────────────────────────
+  // Same rules as the public Dashboard: cancelled work is excluded; a Campaign
+  // is a container (counted as a campaign, not as an activity, so nothing is
+  // counted twice). Scheduled-in-the-future items are left out here.
+  const acts = inits ? inits.filter(i => i.status !== 'Cancelled' && (i.startDate || '').startsWith(YEAR + '-') && i.startDate <= CAP) : null;
+  const campaigns = acts ? acts.filter(i => i.type === 'Campaign') : [];
+  const singles   = acts ? acts.filter(i => i.type !== 'Campaign') : [];
+  const isVideo = i => i.type === 'Physician Video' || (i.type === 'SM Content' && ['Video', 'Reel'].includes(i.contentType));
+  const cat = {
+    events:  singles.filter(i => i.type === 'Event').length,
+    videos:  singles.filter(isVideo).length,
+    posts:   singles.filter(i => i.type === 'SM Content' && !isVideo(i)).length,
+    paid:    singles.filter(i => i.type === 'Paid Media').length,
+    print:   singles.filter(i => i.type === 'Print').length,
+    web:     singles.filter(i => i.type === 'Website Update').length,
+  };
+
+  // ── Which months to chart: first month with any data → last month so far ───
+  const keys = new Set();
+  (acts || []).forEach(i => keys.add(i.startDate.slice(0, 7)));
+  Object.keys(lead?.byMonth || {}).filter(k => k.startsWith(YEAR + '-')).forEach(k => keys.add(k));
+  Object.values(ms?.series || {}).forEach(pts => (pts || []).forEach(p => { if ((p.date || '').startsWith(YEAR + '-') && p.date <= CAP) keys.add(p.date.slice(0, 7)); }));
+  const sorted = [...keys].sort();
+  if (!sorted.length) { show(failed.length ? 'error' : 'empty'); return; }
+  const firstM = parseInt(sorted[0].slice(5), 10);
+  const lastM  = Math.max(parseInt(sorted[sorted.length - 1].slice(5), 10), parseInt(CAP.slice(0, 4), 10) === YEAR ? parseInt(CAP.slice(5, 7), 10) : 12);
+  const months = []; for (let m = firstM; m <= lastM; m++) months.push(m);
+
+  const range = firstM === lastM ? `${MONTHS[firstM-1]} ${YEAR}` : `${MONTHS[firstM-1]} – ${MONTHS[lastM-1]} ${YEAR}`;
+  const rangeEl = document.getElementById('hero-range');
+  rangeEl.textContent = range; rangeEl.classList.remove('hidden');
+
+  // ── Social (the reach) ─────────────────────────────────────────────────────
+  const ser = key => months.map(m => ({ m, v: ms ? metricoolMonthlyValue(ms, key, ym(m)) : null }));
+  const total = arr => { const v = arr.filter(x => x.v != null); return v.length ? sum(v.map(x => x.v)) : null; };
+  const edge = arr => { const v = arr.filter(x => x.v != null); return v.length ? { first: v[0], last: v[v.length - 1] } : null; };
+  const igReach = ser('instagram_reach'), igReel = ser('instagram_reel_views'), ttViews = ser('tiktok_video_views');
+  const liImp = ser('linkedin_impressions'), igLikes = ser('instagram_likes'), igCom = ser('instagram_comments');
+  const igEng = ser('instagram_engagement_rate');
+  const tIgReach = total(igReach), tReel = total(igReel), tTt = total(ttViews), tLi = total(liImp);
+  const tLikes = total(igLikes), tCom = total(igCom);
+  const interactions = (tLikes == null && tCom == null) ? null : (tLikes || 0) + (tCom || 0);
+  const engVals = igEng.filter(x => x.v != null).map(x => x.v);
+  const engRate = engVals.length ? sum(engVals) / engVals.length : null;
+  const followers = [['Instagram', 'instagram_followers', '📸'], ['LinkedIn', 'linkedin_followers', '💼'], ['X', 'twitter_followers', '𝕏']]
+    .map(([name, key, ico]) => ({ name, ico, e: edge(ser(key)) })).filter(f => f.e);
+
+  // ── Leads ──────────────────────────────────────────────────────────────────
+  // Summed from the year's monthly cohorts in the public lead snapshot — the
+  // same aggregate-only document the portal uses (no personal data).
+  const lm = months.map(m => ({ m, d: lead?.byMonth?.[ym(m)] || null }));
+  const hasLeads = lead && lm.some(x => x.d && num(x.d.total) != null);
+  const lTotal = hasLeads ? sum(lm.map(x => num(x.d?.total) || 0)) : null;
+  const lReached = hasLeads && lm.some(x => num(x.d?.reached) != null) ? sum(lm.map(x => num(x.d?.reached) || 0)) : null;
+  const lBooked  = hasLeads && lm.some(x => num(x.d?.booked) != null) ? sum(lm.map(x => num(x.d?.booked) || 0)) : null;
+  const leadDept = {};
+  months.forEach(m => Object.entries(lead?.byMonthDept?.[ym(m)] || {}).forEach(([d, n]) => { if (num(n)) leadDept[d] = (leadDept[d] || 0) + n; }));
+  const topLeadDepts = Object.entries(leadDept).sort((x, y) => y[1] - x[1]).slice(0, 6).map(([label, value]) => ({ label, value }));
+  const topCamps = (lead?.campaigns || []).filter(x => num(x.leads) > 0).sort((x, y) => y.leads - x.leads).slice(0, 5);
+
+  // ── KPI strip ──────────────────────────────────────────────────────────────
+  const kpis = [];
+  if (acts) {
+    kpis.push([full(singles.length), 'Activities delivered', 'content, events & ads']);
+    if (campaigns.length) kpis.push([full(campaigns.length), 'Campaigns run', 'across the year']);
+  }
+  if (tIgReach != null) kpis.push([compact(tIgReach), 'Instagram reach', 'accounts reached']);
+  else if (tTt != null) kpis.push([compact(tTt), 'TikTok views', 'video views']);
+  if (lTotal != null) kpis.push([full(lTotal), 'Leads generated', (lReached != null && lTotal) ? `${pct(lReached, lTotal)}% reached by our team` : '']);
+  if (lBooked != null) kpis.push([full(lBooked), 'Appointments booked', lTotal ? `${pct(lBooked, lTotal)}% of leads` : '']);
+
+  // ── Highlight ribbon (computed, never typed) ───────────────────────────────
+  const chips = [];
+  if (singles.length) {
+    const byM = {}; singles.forEach(i => { const k = i.startDate.slice(0, 7); byM[k] = (byM[k] || 0) + 1; });
+    const [bk, bv] = Object.entries(byM).sort((x, y) => y[1] - x[1])[0];
+    chips.push(`Busiest month: <b>${monthName(bk)}</b> · ${bv} activities`);
+    const byD = {}; singles.forEach(i => { if (i.department) byD[i.department] = (byD[i.department] || 0) + 1; });
+    const td = Object.entries(byD).sort((x, y) => y[1] - x[1])[0];
+    if (td) chips.push(`Most supported: <b>${esc(td[0])}</b> · ${td[1]} activities`);
+  }
+  if (hasLeads) {
+    const best = lm.filter(x => num(x.d?.total) != null).sort((x, y) => y.d.total - x.d.total)[0];
+    if (best && best.d.total > 0) chips.push(`Best lead month: <b>${MONTHS[best.m-1]}</b> · ${full(best.d.total)} leads`);
+  }
+  if (topCamps[0]) chips.push(`Top campaign: <b>${esc(topCamps[0].title)}</b> · ${full(topCamps[0].leads)} leads`);
+
+  let html = '', s01 = '', s02 = '';
+  if (kpis.length) html += `<div class="kpis">${kpis.map(k => `<div class="kpi"><div class="kpi-num">${esc(k[0])}</div><div class="kpi-label">${esc(k[1])}</div>${k[2] ? `<div class="kpi-sub">${esc(k[2])}</div>` : ''}</div>`).join('')}</div>`;
+  if (chips.length) html += `<div class="ribbon">${chips.map(c => `<span class="ribbon-chip">${c}</span>`).join('')}</div>`;
+  if (failed.length) html += `<div class="notice noprint">Some figures couldn't be loaded (${esc(failed.join(', '))}) — those sections are left out for now.</div>`;
+
+  // ── 01 The effort ──────────────────────────────────────────────────────────
+  if (acts && (singles.length || campaigns.length)) {
+    const perMonth = months.map(m => ({ label: MON[m-1], value: singles.filter(i => i.startDate.startsWith(ym(m))).length }));
+    const deptCount = {}; singles.forEach(i => { if (i.department) deptCount[i.department] = (deptCount[i.department] || 0) + 1; });
+    const topDepts = Object.entries(deptCount).sort((x, y) => y[1] - x[1]).slice(0, 6).map(([label, value]) => ({ label, value }));
+    const ents = new Set(); singles.forEach(i => (Array.isArray(i.entity) ? i.entity : []).forEach(e => e && ents.add(e)));
+    const tiles = [
+      campaigns.length ? tile('📦', full(campaigns.length), 'Campaigns') : '',
+      cat.posts ? tile('📱', full(cat.posts), 'Social posts') : '',
+      cat.videos ? tile('🎬', full(cat.videos), 'Videos & reels') : '',
+      cat.events ? tile('🎪', full(cat.events), 'Events') : '',
+      cat.paid ? tile('📣', full(cat.paid), 'Paid media') : '',
+      cat.print ? tile('🖨️', full(cat.print), 'Print pieces') : '',
+      cat.web ? tile('🌐', full(cat.web), 'Website updates') : '',
+    ].join('');
+    s01 = section('01', 'The effort', `${full(singles.length)} activities across ${Object.keys(deptCount).length} departments${ents.size ? ' and ' + ents.size + ' entities' : ''}.`,
+      `<div class="tiles" style="margin-bottom:22px">${tiles}</div>
+       <div class="two">
+         <div><div class="sub-title">Activities per month</div>${columns(perMonth, full, 'Activities delivered per month')}</div>
+         <div><div class="sub-title">Departments we supported most</div>${hbars(topDepts)}</div>
+       </div>`);
+  }
+
+  // ── 02 The reach ───────────────────────────────────────────────────────────
+  const reachTiles = [
+    tIgReach != null ? tile('📸', compact(tIgReach), 'Instagram reach', 'accounts reached') : '',
+    tReel != null ? tile('🎞️', compact(tReel), 'Instagram reel views') : '',
+    tTt != null ? tile('🎵', compact(tTt), 'TikTok video views') : '',
+    tLi != null ? tile('💼', compact(tLi), 'LinkedIn impressions') : '',
+    interactions != null ? tile('❤️', compact(interactions), 'Instagram interactions', 'likes + comments') : '',
+    engRate != null ? tile('⚡', engRate.toFixed(1) + '%', 'Avg. engagement rate', 'Instagram') : '',
+  ].join('');
+  if (reachTiles || followers.length) {
+    const chartSeries = tIgReach != null ? { s: igReach, t: 'Instagram reach per month' } : tTt != null ? { s: ttViews, t: 'TikTok views per month' } : tLi != null ? { s: liImp, t: 'LinkedIn impressions per month' } : null;
+    const fol = followers.map(f => {
+      const grew = f.e.last.v - f.e.first.v;
+      const sub = (f.e.first.m !== f.e.last.m && grew !== 0) ? `<span class="${grew > 0 ? 'up' : ''}">${grew > 0 ? '+' : '−'}${compact(Math.abs(grew))}</span> since ${MON[f.e.first.m-1]}` : `as of ${MON[f.e.last.m-1]}`;
+      return tile(f.ico, compact(f.e.last.v), f.name + ' followers', sub);
+    }).join('');
+    s02 = section('02', 'The reach', 'How far our content travelled on the networks we run.',
+      `${reachTiles ? `<div class="tiles" style="margin-bottom:${chartSeries || fol ? '22px' : '0'}">${reachTiles}</div>` : ''}
+       <div class="two">
+         ${chartSeries ? `<div><div class="sub-title">${esc(chartSeries.t)}</div>${columns(chartSeries.s.map(x => ({ label: MON[x.m-1], value: x.v })), compact, chartSeries.t)}</div>` : ''}
+         ${fol ? `<div><div class="sub-title">Our community</div><div class="tiles" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">${fol}</div></div>` : ''}
+       </div>
+       ${ms?.updatedAt?.toDate ? `<div class="fine">Social figures last synced ${esc(ms.updatedAt.toDate().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }))}. Reach, views and impressions are counted per network and are not added together.</div>` : ''}`);
+  }
+
+  if (s01 || s02) html += `<div class="duo">${s01}${s02}</div>`;
+
+  // ── 03 The leads ───────────────────────────────────────────────────────────
+  if (hasLeads) {
+    const funnel = [['Leads', lTotal, 'var(--navy)'], ['Reached', lReached, 'var(--sky)'], ['Booked', lBooked, 'var(--green)']]
+      .filter(r => r[1] != null)
+      .map(r => `<div class="fn-row"><div>${r[0]}</div><div class="fn-track"><div class="fn-fill" style="width:${Math.max(8, Math.round(r[1] / (lTotal || 1) * 100))}%;background:${r[2]}">${full(r[1])}</div></div><div class="fn-pct">${r[0] === 'Leads' ? '' : pct(r[1], lTotal) + '%'}</div></div>`).join('');
+    const perMonth = lm.map(x => ({ label: MON[x.m-1], value: num(x.d?.total) }));
+    const camps = topCamps.map((c, i) => `<div class="camp"><div class="camp-rank">${i + 1}</div><div class="camp-name" title="${esc(c.title)}">${esc(c.title)}</div>
+      <div class="camp-num"><b>${full(c.leads)}</b> leads${num(c.booked) != null ? ` · <b>${full(c.booked)}</b> booked` : ''}</div></div>`).join('');
+    html += section('03', 'The leads', 'From a view to a conversation to an appointment.',
+      `<div class="two">
+         <div><div class="sub-title">The patient journey</div><div class="funnel">${funnel}</div>
+           <div class="sub-title" style="margin-top:20px">Leads per month</div>${columns(perMonth, full, 'Leads per month')}</div>
+         <div>${topLeadDepts.length ? `<div class="sub-title">Where the leads came from</div>${hbars(topLeadDepts)}` : ''}
+           ${camps ? `<div class="sub-title" style="margin-top:${topLeadDepts.length ? '22px' : '0'}">Campaigns that brought the most leads</div>${camps}` : ''}</div>
+       </div>
+       <div class="fine">Leads are counted in the month they arrived. Aggregate figures only — no patient information is shown on this page.</div>`);
+  }
+
+  // ── 04 Key content ─────────────────────────────────────────────────────────
+  // Starred ("Featured") posts come first, then the ones with the most recorded
+  // reach/engagement, then the most recent. Only published posts with a real
+  // image are shown.
+  if (singles.length) {
+    const score = i => (num(i.reach) || 0) + (num(i.impressions) || 0) + (num(i.engagements) || 0) * 5;
+    const key = singles.filter(i => i.status === 'Published' && i.type !== 'Paid Media' && safeUrl(i.socialImageUrl))
+      .sort((x, y) => (y.featured ? 1 : 0) - (x.featured ? 1 : 0) || score(y) - score(x) || (y.startDate || '').localeCompare(x.startDate || '')).slice(0, 6);
+    if (key.length) {
+      html += section('04', 'Key content', 'A selection of the pieces that carried the year.',
+        `<div class="cards">${key.map(i => {
+          const link = safeUrl(i.postLink);
+          return `<article class="card"><div class="card-img"><div class="ph" aria-hidden="true">▨</div>
+            <img src="${esc(safeUrl(i.socialImageUrl))}" alt="${esc(i.title || 'Published post')}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></div>
+            <div class="card-body"><div class="pills">${i.featured ? '<span class="pill gold">★ Featured</span>' : ''}<span class="pill">${esc(isVideo(i) ? 'Video' : i.type || 'Post')}</span></div>
+            <div class="card-title">${esc(i.title)}</div>
+            <div class="card-meta">${esc(monthName(i.startDate.slice(0, 7)))}${i.department ? ' · ' + esc(i.department) : ''}</div>
+            ${(num(i.reach) || num(i.engagements)) ? `<div class="card-stats">${num(i.reach) ? `<span><b>${compact(i.reach)}</b> reach</span>` : ''}${num(i.engagements) ? `<span><b>${compact(i.engagements)}</b> engagements</span>` : ''}</div>` : ''}
+            ${link ? `<a class="card-link" href="${esc(link)}" target="_blank" rel="noopener">View post ↗</a>` : ''}</div></article>`;
+        }).join('')}</div>`);
+    }
+  }
+
+  // ── 05 Creative ads ────────────────────────────────────────────────────────
+  const adsAll = singles.filter(i => i.type === 'Paid Media');
+  if (adsAll.length) {
+    const PLATFORMS = ['Social', 'Search', 'Programmatic', 'App'];
+    const platCount = PLATFORMS.map(p => [p, adsAll.filter(i => (i.paidMediaPlatforms || []).includes(p)).length]).filter(x => x[1]);
+    const adImg = i => safeUrl(i.creativeImageUrl) || safeUrl(i.socialImageUrl);
+    const ads = [...adsAll].sort((x, y) => (adImg(y) ? 1 : 0) - (adImg(x) ? 1 : 0) || (num(y.leadsGenerated) || 0) - (num(x.leadsGenerated) || 0) || (y.startDate || '').localeCompare(x.startDate || '')).slice(0, 6);
+    html += section('05', 'Creative ads', `${full(adsAll.length)} paid media ${adsAll.length === 1 ? 'activity' : 'activities'} that put IMC in front of new patients.`,
+      `${platCount.length ? `<div class="platform-row">${platCount.map(([p, n]) => `<div class="plat"><b>${n}</b>${esc(p)}</div>`).join('')}</div>` : ''}
+       <div class="cards">${ads.map(i => {
+         const img = adImg(i), link = safeUrl(i.postLink);
+         return `<article class="card"><div class="card-img"><div class="ph" aria-hidden="true">📣</div>
+           ${img ? `<img src="${esc(img)}" alt="${esc(i.title || 'Ad creative')}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</div>
+           <div class="card-body"><div class="pills">${(i.paidMediaPlatforms || []).map(p => `<span class="pill">${esc(p)}</span>`).join('')}</div>
+           <div class="card-title">${esc(i.title)}</div>
+           <div class="card-meta">${esc(monthName(i.startDate.slice(0, 7)))}${i.department ? ' · ' + esc(i.department) : ''}</div>
+           ${(num(i.reach) || num(i.impressions) || num(i.leadsGenerated)) ? `<div class="card-stats">${num(i.impressions) ? `<span><b>${compact(i.impressions)}</b> impressions</span>` : num(i.reach) ? `<span><b>${compact(i.reach)}</b> reach</span>` : ''}${num(i.leadsGenerated) ? `<span><b>${compact(i.leadsGenerated)}</b> leads</span>` : ''}</div>` : ''}
+           ${link ? `<a class="card-link" href="${esc(link)}" target="_blank" rel="noopener">View ad ↗</a>` : ''}</div></article>`;
+       }).join('')}</div>`);
+  }
+
+  document.getElementById('report').innerHTML = html;
+  const foot = document.getElementById('foot');
+  foot.innerHTML = `<b>International Medical Center</b> · Marketing &amp; Business Development<br>
+    ${esc(range)} · figures up to ${esc(new Date(CAP + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }))} · cancelled and not-yet-scheduled work is not counted<br>
+    <span class="noprint"><a href="index.html">Open the full Marketing Hub →</a></span>`;
+  foot.classList.remove('hidden');
+  show('report');
+}
+
+init().catch(() => show('error'));
+</script>
+</body>
+</html>

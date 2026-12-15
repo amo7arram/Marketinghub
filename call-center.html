@@ -243,7 +243,7 @@ import {
   watchLeadAutomation, watchLeadSyncState, acquireLeadSyncLock, finishLeadSyncRun,
   setAgentPresence, watchAgentPresence
 } from './firebase-data.js';
-import { createLeadAutomationRunner } from './lead-sync.js';
+import { createLeadAutomationRunner, PRESENCE_BEAT_MS, PRESENCE_FRESH_MS } from './lead-sync.js';
 
 // Firestore reports a used-up quota ONLY as a console message, then silently retries every save for ever — a status
 // change or an edit then looks like it worked and is gone on reload. Say it loudly (same bar as the admin page).
@@ -325,10 +325,10 @@ watchAuth(async user => {
       watchInitiatives(data => { ALL_CAMPAIGNS = data.filter(i=>i.type==='Campaign'); ALL_INITIATIVES = data; laMarkReady('initiatives'); renderTable(); });
       watchLeads(data => { ALL_LEADS = data; laMarkReady('leads'); renderStats(); renderTable(); });
       watchOffersCatalogMeta(data => { OFFERS_META = data; renderOffersTab(); });
+      // Only the settings document is always watched. The lease document, the agent presence collection, the heartbeat
+      // and the sync runner exist ONLY while the Lead Automation master switch (admin → Settings) is on — see laApplyGate().
       subsLeadAutomation = [
-        watchLeadAutomation(data => { LEAD_AUTOMATION = data; laMarkReady('cfg'); }),
-        watchLeadSyncState(data => { LEAD_SYNC_STATE = data; }),
-        watchAgentPresence(list => { AGENT_PRESENCE = list; laMarkReady('presence'); }),
+        watchLeadAutomation(data => { LEAD_AUTOMATION = data; laApplyGate(); laMarkReady('cfg'); }),
       ];
     } catch(e) {
       const errEl = document.getElementById('login-error');
@@ -374,9 +374,12 @@ function myDisplayName() {
 // Only agents count as "online to receive leads" — an admin looking at this page must not be handed any.
 let lastBeatAt = 0;
 function beat() {
+  if(!LEAD_AUTOMATION || !LEAD_AUTOMATION.enabled) return; // master switch off: no heartbeat
   if(CURRENT_USER_ROLE !== 'agent' || !CURRENT_USER_UID || document.visibilityState !== 'visible') return;
-  if(lastBeatAt && Date.now() - lastBeatAt < 20000) return; // switching tabs back and forth must not turn into a write per switch
-  const cameBack = Date.now() - lastBeatAt > 180000; // first beat, or back after being away: hand out waiting leads right now
+  // QUOTA (Dec 2026): one write per PRESENCE_BEAT_MS at most (was 20 s / 60 s) — every beat is pushed to every open
+  // admin and call-center page, so this was the biggest steady drain. Switching tabs back and forth never beats early.
+  if(lastBeatAt && Date.now() - lastBeatAt < PRESENCE_BEAT_MS - 15000) return;
+  const cameBack = Date.now() - lastBeatAt > PRESENCE_FRESH_MS; // first beat, or back after being away: hand out waiting leads right now
   lastBeatAt = Date.now();
   setAgentPresence(CURRENT_USER_UID, { name: myDisplayName(), page: 'call-center' })
     .then(() => { if(cameBack && leadRunner && laKickedOnce) leadRunner.tick(true).catch(() => {}); })
@@ -404,15 +407,42 @@ function startLeadAutomation() {
       if(!result.error && (result.imported || result.assignedBacklog)) showToast(`⚡ ${result.imported} new lead${result.imported === 1 ? '' : 's'} arrived${assigned ? ` — ${assigned} assigned` : ''}`);
     },
   });
-  leadRunner.start();
-  beat();
-  presenceTimer = setInterval(beat, 60000);
-  document.addEventListener('visibilitychange', beat);
+  // The runner exists but is NOT started here: laApplyGate() starts it once the settings say the master switch is on.
 }
 function stopLeadAutomation() {
-  if(leadRunner) { leadRunner.stop(); leadRunner = null; }
+  laStopAuto();
+  leadRunner = null;
+}
+
+// ── MASTER SWITCH (config/lead_automation.enabled, set in admin → Settings → Lead Automation) ──
+// ON  → watch the lease + agent presence, start the sync runner, send the heartbeat.
+// OFF → none of that exists on this page: no listeners, no timers, no writes. Leads are still listed and worked
+//       by hand exactly as before. The page notices the switch changing without a reload (the settings listener).
+let lasOn = false, subsAuto = [];
+function laApplyGate() {
+  const on = !!(LEAD_AUTOMATION && LEAD_AUTOMATION.enabled) && !!leadRunner && !!CURRENT_USER_UID;
+  if(on === lasOn) return;
+  if(on) laStartAuto(); else laStopAuto();
+}
+function laStartAuto() {
+  lasOn = true;
+  laKickedOnce = false; laReady.presence = false; // the first check runs as soon as presence has arrived
+  subsAuto = [
+    watchLeadSyncState(data => { LEAD_SYNC_STATE = data; }),
+    watchAgentPresence(list => { AGENT_PRESENCE = list; laMarkReady('presence'); }),
+  ];
+  leadRunner.start();
+  beat();
+  presenceTimer = setInterval(beat, PRESENCE_BEAT_MS);
+  document.addEventListener('visibilitychange', beat);
+}
+function laStopAuto() {
+  lasOn = false;
+  if(leadRunner) leadRunner.stop();
   clearInterval(presenceTimer); presenceTimer = null; lastBeatAt = 0;
   document.removeEventListener('visibilitychange', beat);
+  subsAuto.forEach(u => { try { u(); } catch(e) {} }); subsAuto = [];
+  LEAD_SYNC_STATE = null; AGENT_PRESENCE = []; laReady.presence = false;
 }
 
 function populateFilters() {
