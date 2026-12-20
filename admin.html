@@ -601,10 +601,10 @@ tr.row-overdue:hover td{background:#FFD6D6}
         <table class="lead-tbl">
           <thead><tr>
             <th class="stk stk-chk"><input type="checkbox" id="lead-select-all" onchange="toggleSelectAllLeads(this)"></th>
-            <th class="stk stk-name">Name</th><th>Phone</th><th>Department</th><th>Campaign</th><th>Ad name</th><th>Comment</th><th>Entity / Source</th>
-            <th>Agent / Date created</th><th>Status · Outcome · Closure</th><th class="stk stk-act"></th>
+            <th class="stk stk-name">Name</th><th>Phone</th><th title="The day the lead was created (from the sheet / file, or the day it was added)">Created</th><th>Department</th><th>Campaign</th><th>Ad name</th><th>Comment</th><th>Entity / Source</th>
+            <th>Assigned to</th><th>Status · Outcome · Closure</th><th class="stk stk-act"></th>
           </tr></thead>
-          <tbody id="leads-table-body"><tr><td colspan="11" class="empty">Loading leads...</td></tr></tbody>
+          <tbody id="leads-table-body"><tr><td colspan="12" class="empty">Loading leads...</td></tr></tbody>
         </table>
       </div>
       <div id="leads-pagination" style="display:flex;align-items:center;justify-content:space-between;margin-top:12px;font-size:12px;color:var(--text-3)"></div>
@@ -2033,6 +2033,15 @@ tr.row-overdue:hover td{background:#FFD6D6}
           <select class="field-select" id="import-agent"><option value="">— Unassigned —</option></select>
         </div>
       </div>
+      <div class="field-group" style="margin-bottom:14px">
+        <label class="field-label">Start from date <span style="color:var(--text-3);font-weight:400;font-size:11px">(optional — rows created before this day are skipped; rows with no readable date are kept)</span></label>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <input class="field-input" type="date" id="import-from-date" style="max-width:180px" onchange="renderExcelImportPreview()">
+          <button type="button" class="btn btn-sm" onclick="setImportStartDays('import-from-date', 7)">Last 7 days</button>
+          <button type="button" class="btn btn-sm" onclick="setImportStartDays('import-from-date', 30)">Last 30 days</button>
+          <button type="button" class="btn btn-sm" onclick="setImportStartDays('import-from-date', 0)">Clear</button>
+        </div>
+      </div>
       <div style="padding:10px 12px;background:var(--bg);border-radius:var(--radius);font-size:12px;color:var(--text-3);margin-bottom:14px">
         <strong id="import-count" style="font-size:18px;color:var(--navy)">0</strong> leads ready to import<br>
         <span id="import-col-info" style="font-size:11px"></span>
@@ -2173,6 +2182,15 @@ tr.row-overdue:hover td{background:#FFD6D6}
         <label class="field-label">Default Department <span style="color:var(--text-3);font-weight:400;font-size:11px">(used for leads that can't be classified)</span></label>
         <select class="field-select" id="sheet-import-dept"></select>
       </div>
+      <div class="field-group">
+        <label class="field-label">Start from date <span style="color:var(--text-3);font-weight:400;font-size:11px">(optional — rows created before this day are skipped; rows with no readable date are kept)</span></label>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <input class="field-input" type="date" id="sheet-import-from" style="max-width:180px" onchange="onSheetImportFromChange()">
+          <button type="button" class="btn btn-sm" onclick="setImportStartDays('sheet-import-from', 7)">Last 7 days</button>
+          <button type="button" class="btn btn-sm" onclick="setImportStartDays('sheet-import-from', 30)">Last 30 days</button>
+          <button type="button" class="btn btn-sm" onclick="setImportStartDays('sheet-import-from', 0)">Clear</button>
+        </div>
+      </div>
       <button class="btn btn-primary" onclick="fetchAndPreviewSheet()">Fetch & Preview</button>
       <div id="sheet-import-status" style="font-size:12px;color:var(--text-3);margin-top:10px;display:none"></div>
       <div id="sheet-import-preview-wrap" style="display:none;margin-top:16px">
@@ -2283,7 +2301,8 @@ import {
   parseCSVText, parseExcelDate, matchDepartment, mapLeadStatus,
   detectLeadColumns, normalizeLeadSource, buildLeadNotesWithLeftover, leadRowFields, mapEntity, AI_DEPT_ENABLED,
   createLeadAutomationRunner, eligibleAgents, PRESENCE_FRESH_MS,
-  getSheets, sheetKey, SYNC_MAX_SHEETS, parseCSVRecords
+  getSheets, sheetKey, SYNC_MAX_SHEETS, parseCSVRecords,
+  formatLeadDate, leadAgeLabel, importStartYmd, isBeforeImportStart, leadDateRange
 } from './lead-sync.js';
 import { reloadWatch, newReloadRequest } from './reload-watch.js';
 import {
@@ -10269,12 +10288,13 @@ window.renderLeadsTable = function() {
           <td class="stk stk-chk"><input type="checkbox" class="lead-select-cb" ${isChecked?'checked':''} onchange="toggleLeadSelect('${l.id}',this.checked)"></td>
           <td class="stk stk-name" style="font-weight:600">${esc(l.name)||'—'}</td>
           <td style="font-size:12px;white-space:nowrap">${esc(l.phone)||'—'}</td>
+          <td style="font-size:11px;color:var(--text-2);white-space:nowrap" title="${esc(l.dateCreated||'')}">${esc(formatLeadDate(l.dateCreated))||'—'}<div class="sub">${esc(leadAgeLabel(l.dateCreated))}</div></td>
           <td style="font-size:11px;color:var(--text-2);font-weight:500">${deptCell}</td>
           <td style="font-size:11px;color:var(--text-2);max-width:170px">${campCell}</td>
           <td style="font-size:11px;color:var(--text-2);max-width:170px">${esc(l.adName)||'—'}</td>
           <td style="font-size:11px;color:${legacyCmt?'var(--text-3)':'var(--text-2)'};${legacyCmt?'font-style:italic;':''}min-width:170px"><div class="cmt" title="${esc(cmtTip)}" dir="auto">${esc(cmtText)||'—'}</div></td>
           <td style="font-size:11px;color:var(--text-2)">${esc(l.entity)||'—'}<div class="sub">${esc(l.source)||'—'}</div></td>
-          <td style="font-size:11px;color:var(--text-2)">${esc(l.assignedAgentName)||'— Unassigned —'}<div class="sub" style="white-space:nowrap">${l.dateCreated||'—'}</div></td>
+          <td style="font-size:11px;color:var(--text-2)">${esc(l.assignedAgentName)||'— Unassigned —'}</td>
           <td>
             <div class="stack">
               <select style="font-size:10px;padding:3px 5px;border:1px solid ${csColor.bg};border-radius:4px;background:${csColor.bg};color:${csColor.t};font-weight:600;cursor:pointer;font-family:inherit"
@@ -10306,7 +10326,7 @@ window.renderLeadsTable = function() {
           </td>
         </tr>`;
       }).join('')
-    : `<tr><td colspan="11" class="empty">${!ALL_LEADS.length ? 'No leads yet — upload an Excel, import from a Google Sheet, or add manually' : leadsShowAll ? 'No leads match filters' : `No leads match filters in ${document.getElementById('leads-month-label').textContent} — try another month or Show All Time`}</td></tr>`;
+    : `<tr><td colspan="12" class="empty">${!ALL_LEADS.length ? 'No leads yet — upload an Excel, import from a Google Sheet, or add manually' : leadsShowAll ? 'No leads match filters' : `No leads match filters in ${document.getElementById('leads-month-label').textContent} — try another month or Show All Time`}</td></tr>`;
 
   const selectAllCb = document.getElementById('lead-select-all');
   if(selectAllCb) {
@@ -10746,6 +10766,7 @@ window.handleExcelUpload = function(input) {
       importColInfoText = `Detected: ${[nameCol,phoneCol,emailCol,deptCol,entityCol,sourceCol,campaignCol,dateCol,statusCol].filter(Boolean).join(', ')}<br>Ad name ← ${esc(adNameCol)||'(none found)'} · Comment ← ${esc(commentCol)||'(none found)'}<br>${deptStatus}${dateStatus}${emailStatus}${leftoverStatus}`;
 
       document.getElementById('import-dept').value = DEPARTMENTS[0];
+      document.getElementById('import-from-date').value = ''; // a new file starts with no "start from" date
       document.getElementById('import-campaign').value = '';
       document.getElementById('import-agent').value = '';
       document.getElementById('import-progress').style.display='none';
@@ -10775,6 +10796,7 @@ function computeExcelImportRows() {
   const existingPhoneCampaignPairs = new Set(
     ALL_LEADS.map(l => `${String(l.phone||'').replace(/\D/g,'')}__${l.campaignId||''}`)
   );
+  const fromDate = importStartYmd(document.getElementById('import-from-date')?.value);
   return pendingImportRows.map(r => {
     const pairKey = `${r.phone}__${campaignId||''}`;
     return {
@@ -10782,16 +10804,22 @@ function computeExcelImportRows() {
       campaignId: campaignId || null,
       campaign: campaignId ? campaignName : (r.campaign || ''),
       _isDuplicate: existingPhoneCampaignPairs.has(pairKey),
+      _beforeStart: isBeforeImportStart(r.dateCreated, fromDate), // older than the "Start from date" → skipped (a row with no readable date is kept)
     };
   });
 }
 
 window.renderExcelImportPreview = function() {
   const computed = computeExcelImportRows();
-  const newRows = computed.filter(r => !r._isDuplicate);
-  const dupCount = computed.length - newRows.length;
+  const fromDate = importStartYmd(document.getElementById('import-from-date')?.value);
+  const olderCount = computed.filter(r => r._beforeStart).length;          // before the start date — never imported
+  const inRange = computed.filter(r => !r._beforeStart);
+  const newRows = inRange.filter(r => !r._isDuplicate);
+  const dupCount = inRange.length - newRows.length;
+  const undatedCount = newRows.filter(r => !r.dateCreated).length;          // no readable date: kept, but worth saying so
+  const range = leadDateRange(pendingImportRows);
 
-  const previewRows = computed.slice(0,10);
+  const previewRows = inRange.slice(0,10);
   const thCols = ['Name','Phone','Email','Department','Source','Campaign','Date','Contact Status'];
   document.getElementById('excel-preview-table').innerHTML =
     `<thead style="background:var(--navy);color:#fff"><tr>${thCols.map(c=>`<th style="padding:6px 10px;text-align:left;font-size:11px">${c}</th>`).join('')}</tr></thead>
@@ -10805,11 +10833,14 @@ window.renderExcelImportPreview = function() {
       <td style="padding:5px 10px;font-size:11px;color:var(--text-3)">${r.dateCreated||'<span style="color:var(--red)">not parsed</span>'}</td>
       <td style="padding:5px 10px;font-size:11px">${r.contactStatus}</td>
     </tr>`).join('')}
-    ${computed.length>10?`<tr><td colspan="8" style="padding:5px 10px;font-size:11px;color:var(--text-3)">...and ${computed.length-10} more rows</td></tr>`:''}</tbody>`;
+    ${inRange.length>10?`<tr><td colspan="8" style="padding:5px 10px;font-size:11px;color:var(--text-3)">...and ${inRange.length-10} more rows</td></tr>`:''}</tbody>`;
 
   document.getElementById('import-count').textContent = newRows.length;
   document.getElementById('import-col-info').innerHTML =
-    `${importColInfoText}${dupCount?`<br><span style="color:var(--orange)">${dupCount} row(s) already imported for this campaign — will be skipped</span>`:''}`;
+    `${importColInfoText}${range.min?`<br>The file's rows were created between <strong>${esc(formatLeadDate(range.min))}</strong> and <strong>${esc(formatLeadDate(range.max))}</strong>`:''}` +
+    `${olderCount?`<br><span style="color:var(--orange)">${olderCount} row(s) created before ${esc(formatLeadDate(fromDate))} — skipped</span>`:''}` +
+    `${(fromDate && undatedCount)?`<br><span style="color:var(--orange)">${undatedCount} row(s) have no readable date — kept, since they can't be shown to be older</span>`:''}` +
+    `${dupCount?`<br><span style="color:var(--orange)">${dupCount} row(s) already imported for this campaign — will be skipped</span>`:''}`;
   document.getElementById('confirm-import-btn').disabled = newRows.length === 0;
 }
 
@@ -10823,16 +10854,16 @@ window.confirmImport = async function() {
   // selected default for rows where the sheet had no department or no match.
   // Agent assignment (if picked) applies to every imported row the same way.
   const leadsToImport = computeExcelImportRows()
-    .filter(r => !r._isDuplicate)
+    .filter(r => !r._isDuplicate && !r._beforeStart)
     .map(r => {
-      const { _rawDept, _isDuplicate, ...clean } = r;
+      const { _rawDept, _isDuplicate, _beforeStart, ...clean } = r;
       return {
         ...clean,
         department: r.department || fallbackDept,
         ...(agentUid ? { assignedAgentUid: agentUid, assignedAgentName: agentName } : {}),
       };
     });
-  if(!leadsToImport.length) { showToast('Nothing to import — every row is already in this campaign', true); return; }
+  if(!leadsToImport.length) { showToast('Nothing to import — every row is already in this campaign or older than the start date', true); return; }
   const btn = document.getElementById('confirm-import-btn');
   const progress = document.getElementById('import-progress');
   btn.disabled=true;
@@ -10931,12 +10962,25 @@ window.openSheetImportModal = function() {
   document.getElementById('sheet-import-url').value = '';
   document.getElementById('sheet-import-campaign').value = '';
   document.getElementById('sheet-import-dept').value = DEPARTMENTS[0];
+  document.getElementById('sheet-import-from').value = '';
   document.getElementById('sheet-import-status').style.display = 'none';
   document.getElementById('sheet-import-preview-wrap').style.display = 'none';
   document.getElementById('confirm-sheet-import-btn').disabled = true;
   pendingSheetImportRows = [];
   document.getElementById('sheet-import-overlay').classList.add('open');
 }
+// "Last 7 / 30 days" and "Clear" for a Start from date field (days = 0 clears). Both imports use it.
+window.setImportStartDays = function(inputId, days) {
+  const el = document.getElementById(inputId); if(!el) return;
+  if(!days) el.value = '';
+  else { const d = new Date(); d.setDate(d.getDate() - days); el.value = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+  el.dispatchEvent(new Event('change'));
+};
+// The sheet is only read when you press Fetch, so changing the date after a fetch re-reads it (a plain HTTP read — no Firestore).
+window.onSheetImportFromChange = function() {
+  const st = document.getElementById('sheet-import-status');
+  if(st && st.style.display !== 'none' && document.getElementById('sheet-import-url').value.trim()) fetchAndPreviewSheet();
+};
 window.closeSheetImportModal = function() {
   document.getElementById('sheet-import-overlay').classList.remove('open');
 }
@@ -10982,6 +11026,7 @@ window.fetchAndPreviewSheet = async function() {
     );
     const campaignId = document.getElementById('sheet-import-campaign').value;
     const campaignName = campaignId ? campaignTitleFor(campaignId) : '';
+    const fromDate = importStartYmd(document.getElementById('sheet-import-from')?.value); // "Start from date": older rows are dropped before anything else is done with them
 
     // Meta's ad/form names are a strong department hint ("Sleep Clinic") when
     // the answers themselves say little — passed to the classifier, not stored.
@@ -11012,6 +11057,7 @@ window.fetchAndPreviewSheet = async function() {
         campaignId: campaignId || null,
         campaign: campaignId ? campaignName : '',
         _isDuplicate: (sourceRowId && knownRowIds.has(sourceRowId)) || existingPhoneCampaignPairs.has(pairKey), // older leads have no row id, so the phone+campaign rule still applies
+        _beforeStart: isBeforeImportStart(dateCol ? parseExcelDate(r[dateCol]) : '', fromDate), // older than the start date → skipped; a row with no readable date is kept
       };
       if(!f.department && f.deptGuess) row.departmentSource = 'keyword';
       if(sourceRowId) row.sourceRowId = sourceRowId;
@@ -11019,8 +11065,11 @@ window.fetchAndPreviewSheet = async function() {
       return row;
     }).filter(r=>r.name && r.phone);
 
-    pendingSheetImportRows = allRows.filter(r=>!r._isDuplicate);
-    const dupCount = allRows.length - pendingSheetImportRows.length;
+    const olderCount = allRows.filter(r => r._beforeStart).length;        // before the start date — never imported
+    const inRangeRows = allRows.filter(r => !r._beforeStart);
+    pendingSheetImportRows = inRangeRows.filter(r=>!r._isDuplicate);
+    const dupCount = inRangeRows.length - pendingSheetImportRows.length;
+    const sheetRange = leadDateRange(allRows);
 
     // Classify only what will actually be imported (duplicates are skipped, so
     // no point paying to classify them).
@@ -11065,7 +11114,11 @@ window.fetchAndPreviewSheet = async function() {
     const leftoverStatus = leftoverCols.length ? ` — ${leftoverCols.length} extra column(s) appended to Notes` : '';
     const kwCount = pendingSheetImportRows.filter(r => r.departmentSource === 'keyword').length;
     const mapStatus = `<br>Ad name ← ${esc(adNameCol)||'(none found)'} · Comment ← ${esc(commentCol)||'(none found)'}${kwCount ? ` · 🔎 ${kwCount} department(s) found from keywords` : ''}`;
-    statusEl.innerHTML = `✓ ${pendingSheetImportRows.length} new lead(s) ready to import${dupCount?` — ${dupCount} skipped as already imported for this campaign`:''}${emailStatus}${leftoverStatus}${mapStatus}${classifyStatus}`;
+    const rangeStatus = sheetRange.min ? `<br>The sheet's rows were created between ${esc(formatLeadDate(sheetRange.min))} and ${esc(formatLeadDate(sheetRange.max))}` : '';
+    const undatedCount = pendingSheetImportRows.filter(r => !r.dateCreated).length;
+    const olderStatus = (olderCount ? `<br>${olderCount} row(s) created before ${esc(formatLeadDate(fromDate))} skipped` : '') +
+      ((fromDate && undatedCount) ? `<br>${undatedCount} row(s) have no readable date — kept, since they can't be shown to be older` : '');
+    statusEl.innerHTML = `✓ ${pendingSheetImportRows.length} new lead(s) ready to import${dupCount?` — ${dupCount} skipped as already imported for this campaign`:''}${emailStatus}${leftoverStatus}${rangeStatus}${olderStatus}${mapStatus}${classifyStatus}`;
     statusEl.style.color = 'var(--green)';
     document.getElementById('sheet-import-preview-wrap').style.display = 'block';
     document.getElementById('confirm-sheet-import-btn').disabled = pendingSheetImportRows.length === 0;

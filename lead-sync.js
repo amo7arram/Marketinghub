@@ -137,6 +137,44 @@ export function parseExcelDate(raw) {
   return '';
 }
 
+// ── A lead's creation date (`dateCreated`, "YYYY-MM-DD"): showing it, and the manual imports' "start from" ──
+// "18 Dec 2026" — '' when the lead has no usable date.
+export function formatLeadDate(ymd) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(ymd || ''));
+  if (!m) return '';
+  const d = new Date(+m[1], +m[2] - 1, +m[3]);
+  return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+// "today", "yesterday", "5 days ago", "3 weeks ago", "4 months ago" — whole calendar days, local time. '' if unusable.
+export function leadAgeLabel(ymd, now = new Date()) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(ymd || ''));
+  if (!m) return '';
+  const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(+m[1], +m[2] - 1, +m[3])) / 86400000);
+  if (!Number.isFinite(days) || days < 0) return '';
+  if (days === 0) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days < 14) return `${days} days ago`;
+  if (days < 60) return `${Math.round(days / 7)} weeks ago`;
+  return `${Math.round(days / 30)} months ago`;
+}
+// The value of a "start from" date input, or '' when empty/invalid.
+export function importStartYmd(v) {
+  const s = String(v || '').trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : '';
+}
+// True when a row was created BEFORE the chosen start date and must be skipped. A row whose date could not be
+// read is kept — it can't be shown to be older, and dropping leads silently is worse than showing them.
+export function isBeforeImportStart(dateCreated, fromYmd) {
+  const d = String(dateCreated || '').slice(0, 10);
+  return !!fromYmd && !!d && d < fromYmd;
+}
+// Earliest and latest readable date in a list of rows — shown so you can see what a file covers before choosing.
+export function leadDateRange(rows) {
+  let min = '', max = '';
+  for (const r of rows) { const d = String((r && r.dateCreated) || '').slice(0, 10); if (!d) continue; if (!min || d < min) min = d; if (!max || d > max) max = d; }
+  return { min, max };
+}
+
 // A timestamp in ms, but ONLY when the value really carries a time of day
 // ("2026-09-20T05:59:58-05:00"). A bare date can't order rows within a day,
 // so it returns null and the row is judged by its other dedupe keys instead.

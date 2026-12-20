@@ -170,10 +170,10 @@ tr:hover td{background:var(--bg)}
       <div class="lead-wrap">
         <table class="lead-tbl">
           <thead><tr>
-            <th class="stk stk-name">Name</th><th>Phone</th><th>Email</th><th>Department</th><th>Campaign</th><th>Ad name</th><th>Comment</th><th>Entity / Source</th>
-            <th>Agent / Date</th><th>Status · Outcome · Closure</th><th class="stk stk-act"></th>
+            <th class="stk stk-name">Name</th><th>Phone</th><th title="The day the lead was created">Created</th><th>Email</th><th>Department</th><th>Campaign</th><th>Ad name</th><th>Comment</th><th>Entity / Source</th>
+            <th>Assigned to</th><th>Status · Outcome · Closure</th><th class="stk stk-act"></th>
           </tr></thead>
-          <tbody id="table-body"><tr class="empty-row"><td colspan="11">Loading leads...</td></tr></tbody>
+          <tbody id="table-body"><tr class="empty-row"><td colspan="12">Loading leads...</td></tr></tbody>
         </table>
       </div>
       <div class="pagination" id="pagination"></div>
@@ -243,7 +243,7 @@ import {
   watchLeadAutomation, watchLeadSyncState, acquireLeadSyncLock, finishLeadSyncRun,
   setAgentPresence, watchAgentPresence
 } from './firebase-data.js';
-import { createLeadAutomationRunner, PRESENCE_BEAT_MS, PRESENCE_FRESH_MS } from './lead-sync.js';
+import { createLeadAutomationRunner, PRESENCE_BEAT_MS, PRESENCE_FRESH_MS, formatLeadDate, leadAgeLabel } from './lead-sync.js';
 import { reloadWatch } from './reload-watch.js';
 
 // Firestore reports a used-up quota ONLY as a console message, then silently retries every save for ever — a status
@@ -545,13 +545,14 @@ function renderTable() {
         return `<tr>
           <td class="stk stk-name" style="font-weight:600">${esc(l.name)||'—'}</td>
           <td style="white-space:nowrap">${esc(l.phone)||'—'}</td>
+          <td style="color:var(--text-2);font-size:11px;white-space:nowrap" title="${esc(l.dateCreated||'')}">${esc(formatLeadDate(l.dateCreated))||'—'}<div class="sub">${esc(leadAgeLabel(l.dateCreated))}</div></td>
           <td style="color:var(--text-3);font-size:11px">${esc(l.email)||'—'}</td>
           <td style="color:var(--text-2);font-size:11px;font-weight:500">${deptCell}</td>
           <td style="color:var(--text-2);font-size:11px;max-width:170px">${campCell}</td>
           <td style="color:var(--text-2);font-size:11px;max-width:170px">${esc(l.adName)||'—'}</td>
           <td style="color:${legacyCmt?'var(--text-3)':'var(--text-2)'};${legacyCmt?'font-style:italic;':''}font-size:11px;min-width:170px"><div class="cmt" title="${esc(cmtTip)}" dir="auto">${esc(cmtText)||'—'}</div></td>
           <td style="color:var(--text-2);font-size:11px">${esc(l.entity)||'—'}<div class="sub">${esc(l.source)||'—'}</div></td>
-          <td style="color:var(--text-2);font-size:11px">${esc(l.assignedAgentName)||'— Unassigned —'}<div class="sub" style="white-space:nowrap">${l.dateCreated||'—'}</div></td>
+          <td style="color:var(--text-2);font-size:11px">${esc(l.assignedAgentName)||'— Unassigned —'}</td>
           <td>
             <div class="stack">
               ${oc==='Booked'
@@ -582,7 +583,7 @@ function renderTable() {
           </td>
         </tr>`;
       }).join('')
-    : `<tr class="empty-row"><td colspan="11">${ALL_LEADS.length?'No leads match filters':'No leads yet'}</td></tr>`;
+    : `<tr class="empty-row"><td colspan="12">${ALL_LEADS.length?'No leads match filters':'No leads yet'}</td></tr>`;
 
   renderPagination(data.length, totalPages, startIdx, pageData.length);
 }
