@@ -313,6 +313,8 @@ Standalone budget line items (distinct from `initiatives.cost`, which tracks cos
 | `cost` | number | SAR (corrected — this field was previously documented here as `amount`, which doesn't match the actual code) |
 | `type`, `entity` | string | `type` is a category (e.g. Paid Social, Paid Media, Print Production — `Paid Media` is also what `type: "Paid Media"` initiatives are bucketed under in the Budget tab); `entity` is a single business entity, not an array like `initiatives.entity` |
 | `date` | string | |
+| `supplier` | string | Who was paid — free text, optional (empty string when none). Absent on expenses entered before this field existed. Names already in use are offered as suggestions in the form. |
+| `campaignId`, `campaign` | string \| null, string | The campaign (an `initiatives` document of `type: "Campaign"`) this expense belongs to: its id for linking/filtering, plus its title **at the time of saving** so the line still reads well if the campaign is later deleted (the Budget table shows the live title while the campaign exists). `campaignId: null` / `campaign: ""` = not linked; absent on older expenses. Same convention as `leads.campaignId` / `leads.campaign`. |
 | `createdAt` | Timestamp | |
 
 ---

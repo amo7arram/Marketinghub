@@ -168,6 +168,7 @@ Plans a month of proactive activities for each entity, acting as that entity's a
 
 ### Budget
 - Annual budget vs. spend tracking, combining `expenses` and `initiatives.cost`
+- **Supplier and Campaign on expenses** — the **+ Add Expense** form has a **Supplier** field (free text; names already used on other expenses are offered as suggestions, a new name is simply typed) and a **Campaign** dropdown listing the Campaign-type activities alphabetically ("— Not linked to a campaign —" first; both are optional). The Budget table gained **Supplier** and **Campaign** columns and a **Campaign filter** (the entries count and total follow it). The campaign shown is the campaign's *current* title; if that campaign is later deleted the expense keeps the title it was saved with, shown struck through with "(deleted)", and the link survives an edit. Activity costs in the same table show the campaign the activity sits under (a campaign's own cost belongs to itself) and no supplier. Table text is HTML-escaped.
 
 ### Requests
 - **Notifications** — a red badge on Activities → Requests shows how many requests are Pending (stateless: correct the moment you log in), mirrored in the browser tab title, e.g. "(3) Marketing & BD Hub". While the panel is open a toast also fires when a new request arrives or a requester answers a Needs Info question.

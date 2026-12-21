@@ -691,6 +691,9 @@ tr.row-overdue:hover td{background:#FFD6D6}
           <select class="filter-select" id="exp-month-filter" onchange="renderBudgetTable()">
             <option value="">All Months</option>
           </select>
+          <select class="filter-select" id="exp-campaign-filter" onchange="renderBudgetTable()">
+            <option value="">All Campaigns</option>
+          </select>
         </div>
         <button class="btn btn-primary" onclick="openExpenseForm()">+ Add Expense</button>
       </div>
@@ -699,10 +702,10 @@ tr.row-overdue:hover td{background:#FFD6D6}
       <table>
         <thead><tr>
           <th onclick="toggleExpSort()" style="cursor:pointer;user-select:none">Date <span id="exp-sort-arrow">↓</span></th>
-          <th>Title</th><th>Type</th><th>Entity</th><th>Description</th>
+          <th>Title</th><th>Supplier</th><th>Type</th><th>Entity</th><th>Campaign</th><th>Description</th>
           <th>Source</th><th style="text-align:right">Cost (SAR)</th><th></th>
         </tr></thead>
-        <tbody id="budget-table-body"><tr><td colspan="8" class="empty">Loading...</td></tr></tbody>
+        <tbody id="budget-table-body"><tr><td colspan="10" class="empty">Loading...</td></tr></tbody>
       </table>
       <div id="budget-total-row" style="text-align:right;padding:10px 12px;font-size:13px;font-weight:700;color:var(--navy);background:var(--surface);border:1px solid var(--border);border-top:none;border-radius:0 0 var(--radius-lg) var(--radius-lg)"></div>
     </div>
@@ -2218,6 +2221,10 @@ tr.row-overdue:hover td{background:#FFD6D6}
     <div class="modal-body">
       <div class="field-group"><label class="field-label">Title<span style="color:var(--red)">*</span></label><input class="field-input" id="exp-title" placeholder="e.g. Meta Ads — May 2026"></div>
       <div class="field-row">
+        <div class="field-group"><label class="field-label">Supplier <span style="color:var(--text-3);font-weight:400;font-size:11px">— who was paid</span></label><input class="field-input" id="exp-supplier" list="exp-supplier-list" maxlength="120" placeholder="e.g. Meta, an agency, a printer" autocomplete="off"><datalist id="exp-supplier-list"></datalist></div>
+        <div class="field-group"><label class="field-label">Campaign</label><select class="field-select" id="exp-campaign"><option value="">— Not linked to a campaign —</option></select></div>
+      </div>
+      <div class="field-row">
         <div class="field-group"><label class="field-label">Type<span style="color:var(--red)">*</span></label><select class="field-select" id="exp-type"></select></div>
         <div class="field-group"><label class="field-label">Entity</label><select class="field-select" id="exp-entity"><option value="">All / General</option></select></div>
       </div>
@@ -2534,7 +2541,7 @@ function initData() {
   // Only the one-document settings listener is always on. The lease document and the whole agent_presence collection
   // are attached by laApplyGate() ONLY while the Lead Automation master switch is on (they are most of its cost).
   unsubLeadAutomation = watchLeadAutomation(data => { hcNoteChange('lead_automation'); LEAD_AUTOMATION = data; reloadWatch(data); laApplyGate(); syncAgentDirectory(); loadLeadAutomationForm(); renderLeadAutomationStatus(); laMarkReady('cfg'); });
-  unsubInitiatives  = watchInitiatives(data  => { ALL_INITIATIVES = data; laMarkReady('initiatives'); renderTable(); renderBudgetTab(); refreshCampaignDrilldownIfOpen(); populateLeadCampaignSelects(); renderLeadsTable(); computeAndPublishLeadStats(); renderCampaignPerformance(); renderMarketingActionsTable(); refreshPlannerSetupIfOpen(); });
+  unsubInitiatives  = watchInitiatives(data  => { ALL_INITIATIVES = data; laMarkReady('initiatives'); renderTable(); renderBudgetTab(); refreshCampaignDrilldownIfOpen(); populateLeadCampaignSelects(); populateExpenseCampaignSelects(); renderLeadsTable(); computeAndPublishLeadStats(); renderCampaignPerformance(); renderMarketingActionsTable(); refreshPlannerSetupIfOpen(); });
   unsubHealthDays   = watchHealthDays(data   => { ALL_HEALTH_DAYS = data; renderHealthDaysTable(); refreshPlannerSetupIfOpen(); });
   unsubTeamMembers  = watchTeamMembers(data  => { ALL_TEAM_MEMBERS = data; syncAgentDirectory(); renderLeadAutomationAgents(); renderTeamMembersTable(); populateAssignedToSelect(); populateAssignLeadSelect(); renderAgentPerformance(); refreshPlannerAccess(); });
   unsubDeptRevenue  = watchDepartmentRevenueEstimates(data => { DEPT_REVENUE_ESTIMATES = data; loadDeptRevenueForm(); computeAndPublishLeadStats(); renderCampaignPerformance(); });
@@ -2542,7 +2549,7 @@ function initData() {
   unsubRequests     = watchRequests(data     => { ALL_REQUESTS    = data; onRequestsChanged(); renderRequestsTable(); if(currentRequestDetailId) renderRequestDetail(); if(currentUserPanelKey) renderUserRequests(); });
   unsubRequestAccounts = watchRequestAccounts(data => { ALL_REQUEST_ACCOUNTS = data; renderRequestAccountsTable(); if(currentUserPanelKey) renderUserRequests(); });
   unsubEntityProfiles = watchEntityProfiles(data => { ENTITY_PROFILES = data; onEntityProfilesChanged(); });
-  unsubExpenses     = watchExpenses(data     => { ALL_EXPENSES    = data; renderBudgetTab(); });
+  unsubExpenses     = watchExpenses(data     => { ALL_EXPENSES    = data; populateExpenseSupplierList(); renderBudgetTab(); });
   unsubOffersCatalogMeta = watchOffersCatalogMeta(data => { OFFERS_CATALOG_META = data; renderOffersCatalogStatus(); });
   unsubBdCards      = watchBdCards(data      => { ALL_BD_CARDS    = data; renderBdTable(); });
   unsubWellspan     = watchWellspanPackages(data => { ALL_WELLSPAN = data; renderWellspanTable(); });
@@ -3856,7 +3863,11 @@ function getBudgetRows() {
   // Standalone expenses for this year
   const expRows = ALL_EXPENSES
     .filter(e => e.date && e.date.startsWith(String(year)))
-    .map(e => ({ ...e, source: 'expense' }));
+    .map(e => {
+      // The campaign's CURRENT title (it may have been renamed); the title saved with the expense only if the campaign is gone.
+      const live = e.campaignId ? campaignTitleFor(e.campaignId) : null; // null = no such campaign any more ('' = an untitled one)
+      return { ...e, source: 'expense', campaignId: e.campaignId || '', campaignLabel: live !== null ? (live || 'Untitled Campaign') : (e.campaign || ''), campaignDeleted: !!(e.campaignId && live === null) };
+    });
   // Initiative costs for this year
   const initRows = ALL_INITIATIVES
     .filter(i => i.cost && i.cost > 0 && i.startDate && i.startDate.startsWith(String(year)))
@@ -3868,6 +3879,10 @@ function getBudgetRows() {
           : i.type === 'Event'      ? 'Event' : 'Other',
       entity: (i.entity||[]).join(', '),
       description: i.objective || '',
+      supplier: '',
+      // an activity's cost belongs to the campaign it sits under (or to itself, if it IS the campaign)
+      campaignId: i.type === 'Campaign' ? i.id : (i.parentCampaignId || ''),
+      campaignLabel: i.type === 'Campaign' ? (i.title || '') : (i.parentCampaignId ? campaignTitleFor(i.parentCampaignId) : ''),
       date: i.startDate, cost: i.cost,
       source: 'initiative',
     }));
@@ -3947,11 +3962,13 @@ function renderBudgetTable(rows) {
   const typeF   = document.getElementById('exp-type-filter').value;
   const entityF = document.getElementById('exp-entity-filter').value;
   const monthF  = document.getElementById('exp-month-filter').value;
+  const campF   = document.getElementById('exp-campaign-filter').value;
 
   let filtered = rows.filter(r => {
     if(typeF   && r.type   !== typeF) return false;
     if(entityF && !(r.entity||'').includes(entityF)) return false;
     if(monthF  && r.date   && r.date.split('-')[1] !== monthF) return false;
+    if(campF   && r.campaignId !== campF) return false;
     return true;
   });
   filtered = [...filtered].sort((a,b) =>
@@ -3972,16 +3989,18 @@ function renderBudgetTable(rows) {
           </td>`;
         return `<tr>
           <td style="font-size:11px;color:var(--text-3);white-space:nowrap">${r.date||'—'}</td>
-          <td style="font-weight:600">${r.title||''}</td>
-          <td><span class="type-pill">${r.type||''}</span></td>
-          <td style="font-size:11px;color:var(--text-3)">${r.entity||'—'}</td>
-          <td style="font-size:11px;color:var(--text-3);max-width:160px">${r.description||''}</td>
+          <td style="font-weight:600">${esc(r.title)}</td>
+          <td style="font-size:11px;color:var(--text-2)">${esc(r.supplier)||'—'}</td>
+          <td><span class="type-pill">${esc(r.type)}</span></td>
+          <td style="font-size:11px;color:var(--text-3)">${esc(r.entity)||'—'}</td>
+          <td style="font-size:11px;color:var(--text-2)">${r.campaignLabel ? (r.campaignDeleted ? `<s>${esc(r.campaignLabel)}</s> <span style="color:var(--text-3)" title="That campaign no longer exists">(deleted)</span>` : esc(r.campaignLabel)) : '—'}</td>
+          <td style="font-size:11px;color:var(--text-3);max-width:160px">${esc(r.description)}</td>
           <td>${srcBadge}</td>
           <td style="text-align:right;font-weight:700;color:var(--navy)">${(r.cost||0).toLocaleString()}</td>
           ${isInit ? '<td></td>' : actions}
         </tr>`;
       }).join('')
-    : '<tr><td colspan="8" class="empty">No expenses found</td></tr>';
+    : '<tr><td colspan="10" class="empty">No expenses found</td></tr>';
 
   document.getElementById('budget-total-row').innerHTML =
     `Showing ${filtered.length} entries · Total: <span style="color:var(--navy)">SAR ${filteredTotal.toLocaleString()}</span>`;
@@ -3999,18 +4018,45 @@ window.saveAnnualBudget = async function() {
   } catch(e) { showToast('Save failed: '+e.message, true); }
 }
 
+// Campaign dropdowns of the Budget tab (the expense form and the table filter), filled from the Campaign-type
+// activities and kept current by the activities watcher. A selection already made is kept across refreshes.
+function populateExpenseCampaignSelects() {
+  const campaigns = ALL_INITIATIVES.filter(i => i.type === 'Campaign').slice().sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+  const opts = campaigns.map(c => `<option value="${esc(c.id)}">${esc(c.title || 'Untitled Campaign')}</option>`).join('');
+  [['exp-campaign', '<option value="">— Not linked to a campaign —</option>'], ['exp-campaign-filter', '<option value="">All Campaigns</option>']].forEach(([id, first]) => {
+    const el = document.getElementById(id); if(!el) return;
+    const keep = el.value;
+    el.innerHTML = first + opts;
+    el.value = keep; // stays '' if that campaign is no longer in the list
+  });
+}
+// Suppliers already used on any expense — offered as suggestions (typing a new one is always fine).
+function populateExpenseSupplierList() {
+  const el = document.getElementById('exp-supplier-list'); if(!el) return;
+  const names = [...new Set(ALL_EXPENSES.map(e => String(e.supplier || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  el.innerHTML = names.map(n => `<option value="${esc(n)}"></option>`).join('');
+}
+
 // Expense CRUD
 window.openExpenseForm = function(expense=null) {
   editingExpenseId = expense ? expense.id : null;
   document.getElementById('expense-form-title').textContent = expense ? 'Edit Expense' : 'New Expense';
   document.getElementById('exp-title').value       = expense?.title || '';
+  document.getElementById('exp-supplier').value    = expense?.supplier || '';
   document.getElementById('exp-type').value        = expense?.type  || EXPENSE_TYPES[0];
   document.getElementById('exp-entity').value      = expense?.entity || '';
   document.getElementById('exp-date').value        = expense?.date  || '';
   document.getElementById('exp-cost').value        = expense?.cost  ?? '';
   document.getElementById('exp-description').value = expense?.description || '';
+  populateExpenseCampaignSelects();
+  const camp = document.getElementById('exp-campaign');
+  // An expense linked to a campaign that has since been deleted keeps its link visible (and savable) instead of silently losing it.
+  if(expense?.campaignId && ![...camp.options].some(o => o.value === expense.campaignId)) {
+    camp.insertAdjacentHTML('beforeend', `<option value="${esc(expense.campaignId)}">${esc(expense.campaign || 'Deleted campaign')} (deleted)</option>`);
+  }
+  camp.value = expense?.campaignId || '';
   document.getElementById('expense-overlay').classList.add('open');
-}
+};
 window.closeExpenseForm = function() {
   document.getElementById('expense-overlay').classList.remove('open');
 }
@@ -4019,8 +4065,15 @@ window.saveExpense = async function() {
   const cost  = parseFloat(document.getElementById('exp-cost').value);
   const date  = document.getElementById('exp-date').value;
   if(!title || isNaN(cost) || !date) { showToast('Title, date and cost are required', true); return; }
+  // The campaign is stored as its id (to link and filter) plus its title (so the expense still reads well if the campaign is later deleted).
+  const campaignId = document.getElementById('exp-campaign').value || null;
+  const was = editingExpenseId ? ALL_EXPENSES.find(x => x.id === editingExpenseId) : null;
+  const campLive = campaignId ? campaignTitleFor(campaignId) : null;
   const data = {
     title,
+    supplier:    document.getElementById('exp-supplier').value.trim(),
+    campaignId,
+    campaign:    campaignId ? (campLive !== null ? (campLive || 'Untitled Campaign') : ((was && was.campaign) || '')) : '',
     type:        document.getElementById('exp-type').value,
     entity:      document.getElementById('exp-entity').value,
     date,
