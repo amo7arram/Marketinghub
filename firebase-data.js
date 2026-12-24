@@ -1220,6 +1220,35 @@ export function convertInquiryToLead(inquiryId, lead) {
   batch.set(doc(db, INQUIRIES, inquiryId), { convertedLeadId: leadId, convertedAt: Timestamp.now() }, { merge: true });
   return batch.commit().then(() => leadId);
 }
+// ── REVENUE ATTRIBUTION ───────────────────────────────────────────────────
+// One document per visit month (id = "YYYY-MM"), so uploading a month again replaces it.
+// The matched leads carry the amounts too (revenueByMonth / revenueValue), see revenue-attribution.js.
+const REVENUE = "revenue_attribution";
+export function watchRevenueAttribution(callback, onError) {
+  return onSnapshot(collection(db, REVENUE),
+    snap => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
+    err => { console.error('watchRevenueAttribution:', err.code, '— add Firestore rules for revenue_attribution'); if(onError) onError(err); });
+}
+async function writeLeadRevenue(leadWrites) {
+  for (let i = 0; i < leadWrites.length; i += 400) {
+    const batch = writeBatch(db);
+    leadWrites.slice(i, i + 400).forEach(w => batch.update(doc(db, LEADS, w.id), { ...w.data, updatedAt: Timestamp.now() }));
+    await batch.commit();
+  }
+}
+// The month documents are written first: that is the write that fails if the rules are not published yet,
+// and it fails before any lead is touched. Repeating an upload is safe either way.
+export async function saveRevenueAttribution(months, leadWrites) {
+  const batch = writeBatch(db);
+  months.forEach(m => batch.set(doc(db, REVENUE, m.month), { ...m, updatedAt: Timestamp.now() }));
+  await batch.commit();
+  await writeLeadRevenue(leadWrites);
+}
+export async function deleteRevenueMonth(month, leadWrites) {
+  await writeLeadRevenue(leadWrites);
+  await deleteDoc(doc(db, REVENUE, month));
+}
+
 // Public-readable counts only (no names, phones or comments) for index.html.
 export function setInquiryStats(data) {
   return setDoc(doc(db, "config", "inquiry_stats"), { ...data, updatedAt: Timestamp.now() });

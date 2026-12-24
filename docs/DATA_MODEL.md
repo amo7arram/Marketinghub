@@ -141,7 +141,9 @@ The CRM core. Each document is **one interaction** — a person engaging with on
 | `closureReason` | string \| null | Only meaningful when `outcome === "Closed - Unsuccessful"` — one of `CLOSURE_REASONS` (`firebase-data.js`). Captures *why* a lead didn't convert, cleared automatically if `outcome` changes away from Closed - Unsuccessful. |
 | `assignedAgentUid` | string \| null | Firebase Auth UID of the agent this lead is assigned to. Set only by admins (`admin.html`) — agents can't reassign, matching the existing role boundary (`ARCHITECTURE.md` §4.1). Only team members with `hasLoginAccount && authUid` can be assigned, since anyone else could never see the lead in their own scoped view. Drives Contact Center Control's default "My Leads" filter (`l.assignedAgentUid === auth.currentUser.uid`). |
 | `assignedAgentName` | string | Denormalized display name, same convention as `campaign`/`campaignId`. |
-| `revenueValue` | number \| null | SAR — actual known revenue from this booking, feeds campaign ROI |
+| `revenueValue` | number \| null | SAR, feeds campaign ROI. Typed by hand for a booking, or, when `revenueByMonth` has entries, the sum of those (then locked in the edit windows) |
+| `revenueByMonth` | map | `{"YYYY-MM": amount}` attributed from the revenue files; only changed leads are written |
+| `revenueManual` | number \| null | The hand-typed `revenueValue` kept aside while attributed; restored when no month is left |
 | `notes` | string | For `source:"Landing Page"` leads, populated from that page's optional Comment field. For Excel/Sheet-imported leads, carries any unrecognized source column (e.g. a Meta Lead Ads form's custom questions) appended as `Question: Answer` pairs — see `detectLeadColumns()` in `lead-sync.js` and `docs/FEATURES.md`'s Leads CRM section. Since the `comment` field was added, the lead's own free-text comment is **not** in here any more (older leads still have it mixed in). Agents also write their call notes here. |
 | `comment` | string | What the lead wrote in the form — the sheet column found by header (comment / تعليق / message / رسالة / استفسار / note / ملاحظات …) or, failing that, the one remaining column whose values are long and different on every row. Shown in the **Comment** column of both leads tables. Written (possibly empty) on every lead created by the automatic sync, Excel upload and Sheet import and on manually added leads; **absent = a lead from before this field existed**, whose table cell falls back to its old `notes` (greyed, italic). Capped at 2,000 characters on import. |
 | `adName` | string | The offer / ad the lead came from: the sheet column named for the offer (`offer name`, `اسم العرض`, `offer`, …), else Meta's `ad_name`. Shown in the **Ad name** column; searchable. Capped at 200 characters. Absent on leads from before this field existed. |
@@ -185,14 +187,20 @@ Not stored (worked out on screen): repeat, already-a-lead, topics.
 
 ---
 
-## Planned, NOT built: `revenue_attribution`
+## `revenue_attribution/{YYYY-MM}` — matched revenue, one document per visit month
 
-See `docs/FEATURES.md` → "Planned". Nothing below exists in Firestore yet. It will need its own admin-only rule in `firestore.rules` (pasted into the Console).
+Admin-only. Written by Leads CRM → Revenue attribution (`revenue-attribution.js`); uploading a month again replaces the document.
 
-### `revenue_attribution/{YYYY-MM}` — one document per uploaded month (visit month)
-Re-uploading replaces it. Holds `windowDays`, totals (file revenue and rows, attributed revenue and rows, matched phones), breakdowns (campaign, source, department, entity, speciality, booked / not booked) and `matches: { leadId: amount }`. No unmatched phone numbers and no other file columns are stored.
+| Field | Type | Notes |
+|---|---|---|
+| `month`, `windowDays` | string, number | |
+| `rows`, `rowsNoPhone`, `fileRevenue` | number | Everything in the file for that month |
+| `attributedRevenue`, `attributedRows`, `matchedPhones` | number | The matched part |
+| `speciality` | array | `{name, file, attributed, visits}` from the file's speciality column |
+| `matches` | map | `{leadId: amount}` |
+| `updatedAt` | Timestamp | |
 
-`leads` gains `revenueByMonth: { [YYYY-MM]: number }`; `revenueValue` becomes the sum of it when present (a hand-typed value stays where there is no attributed revenue). Only leads whose value actually changes are written, to protect the Firestore quota.
+No phone numbers, names or other file columns are stored. The matched leads carry the amounts too (`leads.revenueByMonth`).
 
 ---
 
@@ -518,7 +526,7 @@ config/lead_stats = {
   byMonthDept:  { [YYYY-MM]: { [dept]: count } },        // powers index.html's "Leads by Department" chart and the month-scoped By Department bars
   byMonthEntity:   { [YYYY-MM]: { [entity]: count } },   // month-scoped By Entity bars on the public Leads & Attribution page
   byMonthCampaign: { [YYYY-MM]: { [campaignId]: count } }, // the "Leads in <month>" column of the public campaign table
-  campaigns:    [ {campaignId, title, startDate, endDate, cancelled, runState, runDetail, cost, leads, reached, booked, openFile, cpl, cpa, actualRevenue, estimatedRevenue, roi, roiIsEstimated}, ... ],
+  campaigns:    [ {campaignId, title, startDate, endDate, cancelled, runState, runDetail, cost, leads, reached, booked, openFile, cpl, cpa, roi, roiIsEstimated}, ... ],   // no revenue amounts: this document is public
   updatedAt,
 }
 ```

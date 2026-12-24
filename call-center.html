@@ -631,6 +631,8 @@ window.openEditModal = function(id) {
   document.getElementById('edit-name').value = l.name||'';
   document.getElementById('edit-phone').value = l.phone||'';
   document.getElementById('edit-revenue').value = l.revenueValue ?? '';
+  // amounts matched from the revenue files (admin → Revenue attribution) are not edited by hand
+  document.getElementById('edit-revenue').readOnly = Object.keys(l.revenueByMonth || {}).length > 0;
   document.getElementById('edit-notes').value = l.notes||'';
   document.getElementById('edit-comment-wrap').style.display = l.comment ? '' : 'none';
   document.getElementById('edit-comment-view').textContent = l.comment || '';
@@ -642,11 +644,9 @@ window.saveEdit = async function() {
   const phone = normalizePhone(document.getElementById('edit-phone').value.trim());
   if(!name || !phone) { showToast('Name and phone are required', true); return; }
   try {
-    await updateLead(editingLeadId, {
-      name, phone,
-      revenueValue: parseFloat(document.getElementById('edit-revenue').value) || null,
-      notes: document.getElementById('edit-notes').value.trim(),
-    });
+    const data = { name, phone, notes: document.getElementById('edit-notes').value.trim() };
+    if(!document.getElementById('edit-revenue').readOnly) data.revenueValue = parseFloat(document.getElementById('edit-revenue').value) || null;
+    await updateLead(editingLeadId, data);
     showToast('✓ Lead updated');
     closeEditModal();
   } catch(e) { showToast('Save failed: '+e.message, true); }

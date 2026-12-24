@@ -499,6 +499,7 @@ tr.row-overdue:hover td{background:#FFD6D6}
       <div style="display:flex;gap:6px;margin-bottom:12px">
         <button class="btn btn-sm btn-primary" id="crm-view-leads" onclick="showCrmView('leads')">Leads</button>
         <button class="btn btn-sm" id="crm-view-inquiries" onclick="showCrmView('inquiries')" title="Moderation inquiries — recorded like leads, never assigned to agents">Moderation inquiries</button>
+        <button class="btn btn-sm" id="crm-view-revenue" onclick="showCrmView('revenue')" title="Match monthly revenue to leads by phone number">Revenue attribution</button>
       </div>
       <div id="leads-view">
       <!-- Automatic-sync status (set up under Settings → Lead Automation) -->
@@ -665,6 +666,34 @@ tr.row-overdue:hover td{background:#FFD6D6}
           </table>
         </div>
         <div id="inq-pagination" style="display:flex;align-items:center;justify-content:space-between;margin-top:12px;font-size:12px;color:var(--text-3)"></div>
+      </div>
+
+      <!-- REVENUE ATTRIBUTION — monthly revenue matched to leads by phone -->
+      <div id="revenue-view" style="display:none">
+        <div id="rev-error" style="display:none;background:#FDE4E4;color:#9B2020;border-radius:var(--radius);padding:10px 14px;font-size:12px;margin-bottom:12px"></div>
+        <div class="toolbar">
+          <div class="filters">
+            <select class="filter-select" id="rev-period" onchange="renderRevenue()"><option value="">All months</option></select>
+          </div>
+          <div style="display:flex;gap:8px">
+            <label class="btn btn-primary" style="cursor:pointer" title="Excel or CSV with date of visit, speciality, revenue and phone number">
+              📁 Upload revenue file
+              <input type="file" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleRevenueFile(this)">
+            </label>
+            <button class="btn" onclick="exportRevenueReport()" title="Excel file of the figures shown (no names or phone numbers)">⬇️ Export</button>
+          </div>
+        </div>
+        <div class="budget-stats" style="grid-template-columns:repeat(6,1fr);margin-bottom:8px">
+          <div class="budget-stat"><div class="budget-stat-label">File revenue</div><div class="budget-stat-val" id="rev-file">—</div></div>
+          <div class="budget-stat" style="border-left:3px solid var(--green)"><div class="budget-stat-label">Attributed to leads</div><div class="budget-stat-val" id="rev-attributed" style="color:var(--green)">—</div></div>
+          <div class="budget-stat"><div class="budget-stat-label">Share</div><div class="budget-stat-val" id="rev-share">—</div></div>
+          <div class="budget-stat"><div class="budget-stat-label">Matched patients</div><div class="budget-stat-val" id="rev-patients">—</div></div>
+          <div class="budget-stat"><div class="budget-stat-label">Matched visits</div><div class="budget-stat-val" id="rev-visits">—</div></div>
+          <div class="budget-stat"><div class="budget-stat-label">From booked leads</div><div class="budget-stat-val" id="rev-booked">—</div></div>
+        </div>
+        <div style="font-size:11px;color:var(--text-3);margin-bottom:16px">SAR, as written in the files. "Attributed" means the visit's phone number matched a lead created within the window before the visit — it does not prove the campaign caused the visit.</div>
+        <div id="rev-months" style="margin-bottom:20px"></div>
+        <div id="rev-breakdowns" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:16px"></div>
       </div>
     </div>
 
@@ -2324,6 +2353,39 @@ tr.row-overdue:hover td{background:#FFD6D6}
   </div>
 </div>
 
+<!-- ── REVENUE FILE UPLOAD ── -->
+<div class="modal-overlay" id="rev-overlay">
+  <div class="modal" style="width:720px">
+    <div class="modal-header">
+      <div class="modal-title">Upload revenue file</div>
+      <button class="modal-close" onclick="closeRevenueImport()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="font-size:11px;color:var(--text-3);background:var(--bg);padding:10px 12px;border-radius:var(--radius);margin-bottom:14px;line-height:1.6">
+        Only the four columns below are read, in this browser; the file is not uploaded and phone numbers that match no lead are not saved. Saving a month replaces what was saved for that month before.
+      </div>
+      <div class="field-row">
+        <div class="field-group"><label class="field-label">Date of visit</label><select class="field-select" id="rev-col-date" onchange="renderRevenuePreview()"></select></div>
+        <div class="field-group"><label class="field-label">Speciality</label><select class="field-select" id="rev-col-speciality" onchange="renderRevenuePreview()"></select></div>
+      </div>
+      <div class="field-row">
+        <div class="field-group"><label class="field-label">Revenue</label><select class="field-select" id="rev-col-amount" onchange="renderRevenuePreview()"></select></div>
+        <div class="field-group"><label class="field-label">Phone number</label><select class="field-select" id="rev-col-phone" onchange="renderRevenuePreview()"></select></div>
+      </div>
+      <div class="field-group">
+        <label class="field-label">Attribution window <span style="color:var(--text-3);font-weight:400;font-size:11px">(days from the lead's date to the visit)</span></label>
+        <input class="field-input" type="number" id="rev-window" min="1" max="730" style="max-width:120px" onchange="renderRevenuePreview()">
+      </div>
+      <div id="rev-status" style="font-size:12px;color:var(--text-2);line-height:1.7"></div>
+      <div id="rev-preview" style="overflow:auto;max-height:260px;margin-top:10px"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeRevenueImport()">Cancel</button>
+      <button class="btn btn-primary" id="rev-confirm-btn" onclick="confirmRevenueImport()" disabled>Save</button>
+    </div>
+  </div>
+</div>
+
 <!-- ── EXPENSE FORM MODAL ── -->
 <div class="modal-overlay" id="expense-overlay">
   <div class="modal" style="width:480px">
@@ -2409,6 +2471,7 @@ import {
   watchLeads, addLead, updateLead, deleteLead, bulkAddLeads, migrateLegacyLeadStatuses,
   normalizePhone, toWesternDigits, normalizeAllLeadPhones, fixCorruptedLeadYears, updateLeadEntities,
   watchInquiries, saveInquiries, deleteInquiry, convertInquiryToLead, setInquiryStats,
+  watchRevenueAttribution, saveRevenueAttribution, deleteRevenueMonth,
   watchMarketingActions, addMarketingAction, updateMarketingAction, deleteMarketingAction, ACTION_STATUSES,
   CONTACT_STATUSES, OUTCOMES, CONTACT_STATUS_COLORS, OUTCOME_COLORS, CLOSURE_REASONS,
   fetchGoogleSheetCSV, parseGoogleSheetId, setLeadStats, getLeadStats,
@@ -2431,6 +2494,7 @@ import {
   undoTargets as calUndoTargets, newImportId, WEEKDAY_NAMES_EN
 } from './calendar-import.js';
 import { parseInquiryRows, planInquiryImport, inquiryTopics, TOPICS as INQ_TOPICS } from './inquiry-import.js';
+import { DEFAULT_WINDOW_DAYS, detectRevenueLayout, parseRevenueRows, attributeRevenue, planLeadRevenue, buildRevenueReport, isAttributed } from './revenue-attribution.js';
 import { analyze as hcAnalyze, formatReport as hcFormatReport, AREAS as HC_AREAS } from './diagnostics.js';
 
 // Remembers script errors for Settings → System health check. Attached first, so an error anywhere later in
@@ -2557,6 +2621,11 @@ let unsubInquiries = null;
 let inquiriesReady = false;
 let inqMonthOffset = 0, inqShowAll = false, inqPage = 1, inqTopic = '';
 let inqParsed = null, inqPlan = null, convertingInquiryId = null;
+// Revenue attribution (attached only when that view is first opened)
+let REVENUE_MONTHS = [];
+let unsubRevenue = null;
+let revenueReady = false;
+let revFile = null, revPlan = null, revSkipMonths = new Map();
 let dateSortDir = null; // null = no sort, 'asc', 'desc'
 let reqSortDir = 'desc'; // requests default newest-first
 let activitiesMonthOffset = 0; // 0 = current month, -1 = prev, +1 = next
@@ -2652,7 +2721,11 @@ watchAuth(async user => {
     if(unsubLeads) unsubLeads();
     if(unsubInquiries) unsubInquiries();
     unsubInquiries = null; ALL_INQUIRIES = []; inquiriesReady = false; inqParsed = null; inqPlan = null;
-    closeInquiryImport(); closeConvertInquiry(); showCrmView('leads'); // no inquiry data may stay behind the login
+    closeInquiryImport(); closeConvertInquiry(); closeRevenueImport(); showCrmView('leads'); // no inquiry data may stay behind the login
+    if(unsubRevenue) unsubRevenue();
+    unsubRevenue = null; REVENUE_MONTHS = []; revenueReady = false;
+    ['rev-months', 'rev-breakdowns'].forEach(id => { document.getElementById(id).innerHTML = ''; });
+    ['rev-file', 'rev-attributed', 'rev-share', 'rev-patients', 'rev-visits', 'rev-booked'].forEach(id => { document.getElementById(id).textContent = '—'; });
     document.getElementById('inq-table-body').innerHTML = '<tr><td colspan="9" class="empty">Loading inquiries...</td></tr>';
     if(unsubMarketingActions) unsubMarketingActions();
     if(unsubLandingPages) unsubLandingPages();
@@ -2685,7 +2758,7 @@ function initData() {
   unsubAnthropicKey = watchAnthropicKey(key  => { ANTHROPIC_API_KEY = key; loadApiKeyForm(); });
   unsubMetricoolSettings = watchMetricoolSettings(data => { METRICOOL_SETTINGS = data; loadMetricoolSettingsForm(); });
   unsubAnalyticsSettings = watchAnalyticsSettings(data => { ANALYTICS_SETTINGS = data; loadAnalyticsSettingsForm(); });
-  unsubLeads        = watchLeads(data        => { ALL_LEADS       = data; laMarkReady('leads'); renderLeadsTable(); renderLeadsStats(); renderLandingPagesTable(); renderInquiries(); });
+  unsubLeads        = watchLeads(data        => { ALL_LEADS       = data; laMarkReady('leads'); renderLeadsTable(); renderLeadsStats(); renderLandingPagesTable(); renderInquiries(); renderRevenue(); });
   unsubMarketingActions = watchMarketingActions(data => { ALL_MARKETING_ACTIONS = data; renderMarketingActionsTable(); });
   unsubLandingPages = watchLandingPages(data => { ALL_LANDING_PAGES = data; renderLandingPagesTable(); });
   unsubAdvisorBrief = watchAdvisorBrief(data => { ADVISOR_BRIEF = data; if(document.getElementById('page-advisor')?.classList.contains('active')) renderAdvisorBrief(); });
@@ -9638,7 +9711,7 @@ window.runMetricoolOrganicProbe = async function() {
 
 // ── SYSTEM HEALTH CHECK (Settings) ───────────────────────────────────────
 // Collects what is loaded on this page plus a few live tests, and hands it to diagnostics.js (pure) to judge.
-const HC_COLLECTIONS = ['initiatives', 'leads', 'team_members', 'roles', 'entities', 'requests', 'request_accounts', 'marketing_actions', 'bd_cards', 'health_days', 'resources', 'metrics', 'expenses', 'landing_pages', 'agent_presence', 'inquiries'];
+const HC_COLLECTIONS = ['initiatives', 'leads', 'team_members', 'roles', 'entities', 'requests', 'request_accounts', 'marketing_actions', 'bd_cards', 'health_days', 'resources', 'metrics', 'expenses', 'landing_pages', 'agent_presence', 'inquiries', 'revenue_attribution'];
 const HC_NOT_FUNCTIONS = new Set(['if', 'for', 'while', 'switch', 'return', 'function', 'typeof', 'new', 'catch', 'else', 'confirm', 'alert', 'prompt', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'parseInt', 'parseFloat', 'String', 'Number', 'Boolean', 'Array', 'Object', 'JSON', 'Math', 'Date', 'Promise', 'Set', 'Map', 'isNaN', 'encodeURIComponent', 'decodeURIComponent', 'event', 'this', 'document', 'window']);
 // Every function a button/field in the page calls by name must exist on `window` — if part of the script failed to load,
 // the controls it would have served silently do nothing.
@@ -10722,6 +10795,9 @@ window.openLeadForm = function(lead=null) {
   document.getElementById('lead-campaign').value       = lead?.campaignId||'';
   document.getElementById('lead-date').value           = lead?.dateCreated||new Date().toISOString().split('T')[0];
   document.getElementById('lead-revenue').value        = lead?.revenueValue ?? '';
+  // amounts matched from the revenue files are not edited by hand
+  document.getElementById('lead-revenue').readOnly     = isAttributed(lead);
+  document.getElementById('lead-revenue').title        = isAttributed(lead) ? 'Filled from the revenue files (Revenue attribution)' : '';
   document.getElementById('lead-notes').value          = lead?.notes||'';
   document.getElementById('lead-adname').value         = lead?.adName||'';
   document.getElementById('lead-comment').value        = lead?.comment||'';
@@ -10787,6 +10863,7 @@ window.saveLead = async function() {
     }
     // A human choosing a different department replaces the AI's guess, so the 🤖 mark goes.
     if(original && original.department !== data.department) data.departmentSource = null;
+    if(isAttributed(original)) delete data.revenueValue; // owned by revenue attribution
   }
   try {
     if(editingLeadId){await updateLead(editingLeadId,data);showToast('Lead updated');}
@@ -11397,9 +11474,12 @@ function computeCampaignStats() {
     if(cs==='Reached') byCampaign[l.campaignId].reached++;
     if(oc==='Booked') byCampaign[l.campaignId].booked++;
     if(oc==='Open File') byCampaign[l.campaignId].openFile++;
-    // Revenue tracking — actual entered value if known, otherwise fall
-    // back to the department's average estimate (only for booked leads).
-    if(oc==='Booked') {
+    // Revenue tracking — revenue matched from the monthly files counts for any lead, booked or not
+    // (the visit is the proof). Otherwise, for booked leads only: the typed value, else the
+    // department's average estimate.
+    if(isAttributed(l)) {
+      byCampaign[l.campaignId].actualRevenue += l.revenueValue || 0;
+    } else if(oc==='Booked') {
       if(l.revenueValue) {
         byCampaign[l.campaignId].actualRevenue += l.revenueValue;
       } else {
@@ -11520,7 +11600,8 @@ function computeAndPublishLeadStats(delayMs) {
         openFile: outcomeCounts['Open File'], booked: outcomeCounts['Booked'],
         closedUnsuccessful: outcomeCounts['Closed - Unsuccessful'],
         byDepartment: byDept, byEntity, bySource, byMonth, byMonthDept, byMonthEntity, byMonthCampaign,
-        campaigns: computeCampaignStats(),
+        // config/lead_stats is public and the public page shows ROI only, so revenue amounts stay out of it
+        campaigns: computeCampaignStats().map(({ actualRevenue, estimatedRevenue, ...c }) => c),
       };
       const key = statsKey(payload);
       if(key === _statsLastKey) return; // nothing changed since this page last looked — no write
@@ -11540,15 +11621,240 @@ function computeAndPublishLeadStats(delayMs) {
   }, delayMs || 800);
 }
 
+// ── REVENUE ATTRIBUTION ────────────────────────────────────────────────
+// Loaded only once this view is opened. Matching and report rules: revenue-attribution.js.
+function revRulesMessage() {
+  return 'The database does not allow revenue attribution yet: paste the current firestore.rules into Firebase Console → Firestore → Rules, publish, then reload this page.';
+}
+function setRevError(msg) {
+  const el = document.getElementById('rev-error');
+  el.textContent = msg;
+  el.style.display = msg ? 'block' : 'none';
+}
+function attachRevenue() {
+  if(unsubRevenue) return;
+  unsubRevenue = watchRevenueAttribution(
+    data => { REVENUE_MONTHS = data.sort((a, b) => b.id.localeCompare(a.id)); revenueReady = true; setRevError(''); renderRevenue(); },
+    err => {
+      revenueReady = false; unsubRevenue = null; // the listener is dead — opening the view again retries
+      setRevError(err.code === 'permission-denied' ? revRulesMessage() : 'Could not load revenue attribution: ' + err.message);
+    });
+}
+const revMoney = n => Math.round(n).toLocaleString('en-US');
+const revMonthName = key => { const [y, m] = key.split('-').map(Number); return new Date(y, m-1, 1).toLocaleDateString('en-US', { month:'long', year:'numeric' }); };
+const revShare = (part, whole) => whole > 0 ? `${Math.round(part / whole * 1000) / 10}%` : '—';
+
+function selectedRevenueMonths() {
+  const chosen = document.getElementById('rev-period').value;
+  return chosen ? REVENUE_MONTHS.filter(m => m.id === chosen) : REVENUE_MONTHS;
+}
+
+function revTable(title, heads, rows) {
+  return `<div><div style="font-size:13px;font-weight:700;margin-bottom:6px">${esc(title)}</div><div style="overflow:auto;max-height:340px"><table>
+    <thead><tr>${heads.map((h, i) => `<th${i ? ' style="text-align:right"' : ''}>${esc(h)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(r => `<tr>${r.map((c, i) => `<td${i ? ' style="text-align:right;white-space:nowrap"' : ' dir="auto"'}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody>
+  </table></div></div>`;
+}
+
+function renderRevenue() {
+  if(document.getElementById('revenue-view').style.display === 'none' || !revenueReady) return;
+  const sel = document.getElementById('rev-period');
+  const chosen = sel.value;
+  sel.innerHTML = '<option value="">All months</option>' + REVENUE_MONTHS.map(m => `<option value="${esc(m.id)}">${esc(revMonthName(m.id))}</option>`).join('');
+  sel.value = REVENUE_MONTHS.some(m => m.id === chosen) ? chosen : '';
+
+  const docs = selectedRevenueMonths();
+  const r = buildRevenueReport(docs, ALL_LEADS, campaignTitleFor);
+  const set = (id, v) => { document.getElementById(id).textContent = docs.length ? v : '—'; };
+  set('rev-file', revMoney(r.fileRevenue));
+  set('rev-attributed', revMoney(r.attributedRevenue));
+  set('rev-share', r.share == null ? '—' : r.share + '%');
+  set('rev-patients', r.matchedPatients.toLocaleString());
+  set('rev-visits', r.attributedRows.toLocaleString());
+  set('rev-booked', revMoney(r.bookedRevenue));
+
+  document.getElementById('rev-months').innerHTML = REVENUE_MONTHS.length ? `<table>
+    <thead><tr><th>Month of visit</th><th style="text-align:right">File revenue</th><th style="text-align:right">Attributed</th><th style="text-align:right">Share</th><th style="text-align:right">Patients</th><th style="text-align:right">Visits</th><th style="text-align:right">Window</th><th></th></tr></thead>
+    <tbody>${REVENUE_MONTHS.map(m => `<tr>
+      <td style="font-weight:600">${esc(revMonthName(m.id))}</td>
+      <td style="text-align:right">${revMoney(m.fileRevenue || 0)}</td>
+      <td style="text-align:right;font-weight:700;color:var(--green)">${revMoney(m.attributedRevenue || 0)}</td>
+      <td style="text-align:right">${revShare(m.attributedRevenue, m.fileRevenue)}</td>
+      <td style="text-align:right">${(m.matchedPhones || 0).toLocaleString()}</td>
+      <td style="text-align:right">${(m.attributedRows || 0).toLocaleString()} of ${(m.rows || 0).toLocaleString()}</td>
+      <td style="text-align:right">${esc(m.windowDays)} days</td>
+      <td style="text-align:right"><button class="btn btn-sm btn-danger" onclick="removeRevenueMonth('${esc(m.id)}')" title="Remove this month and take its amounts off the leads">🗑</button></td>
+    </tr>`).join('')}</tbody></table>`
+    : '<div class="empty">No revenue uploaded yet — upload a monthly revenue file to see what the leads account for</div>';
+
+  const simple = (title, label, list) => revTable(title, [label, 'Revenue', 'Share of attributed', 'Patients'],
+    list.map(g => [g.name, revMoney(g.revenue), revShare(g.revenue, r.attributedRevenue), g.patients.toLocaleString()]));
+  document.getElementById('rev-breakdowns').innerHTML = !docs.length ? '' : [
+    simple('By campaign', 'Campaign', r.campaign),
+    simple('By source', 'Source', r.source),
+    simple('By lead department', 'Department', r.department),
+    simple('By entity', 'Entity', r.entity),
+    revTable('By visit speciality (from the file)', ['Speciality', 'File revenue', 'Attributed', 'Share', 'Visits matched'],
+      r.speciality.map(s => [s.name, revMoney(s.file), revMoney(s.revenue), revShare(s.revenue, s.file), s.visits.toLocaleString()])),
+    simple('Booked or not', 'Lead status', r.booked),
+  ].join('');
+}
+window.renderRevenue = renderRevenue; // the month picker calls it from the HTML
+
+window.exportRevenueReport = function() {
+  const docs = selectedRevenueMonths();
+  if(!docs.length) { showToast('Nothing to export', true); return; }
+  const r = buildRevenueReport(docs, ALL_LEADS, campaignTitleFor);
+  const wb = XLSX.utils.book_new();
+  const sheet = (name, rows) => { const ws = XLSX.utils.json_to_sheet(rows); ws['!cols'] = [{wch:34},{wch:16},{wch:16},{wch:12},{wch:10},{wch:12}]; XLSX.utils.book_append_sheet(wb, ws, name); };
+  sheet('Summary', [
+    { Measure: 'File revenue (SAR)', Value: r.fileRevenue }, { Measure: 'Attributed to leads (SAR)', Value: r.attributedRevenue },
+    { Measure: 'Share %', Value: r.share }, { Measure: 'Matched patients', Value: r.matchedPatients },
+    { Measure: 'Matched visits', Value: r.attributedRows }, { Measure: 'From booked leads (SAR)', Value: r.bookedRevenue },
+  ]);
+  sheet('Months', docs.slice().reverse().map(m => ({ Month: m.id, 'File revenue': m.fileRevenue, Attributed: m.attributedRevenue, Patients: m.matchedPhones, 'Visits matched': m.attributedRows, 'Visits in file': m.rows, 'Window days': m.windowDays })));
+  [['Campaign', r.campaign], ['Source', r.source], ['Department', r.department], ['Entity', r.entity], ['Booked', r.booked]]
+    .forEach(([name, list]) => sheet(name, list.map(g => ({ [name]: g.name, Revenue: g.revenue, Patients: g.patients, Leads: g.leads }))));
+  sheet('Speciality', r.speciality.map(s => ({ Speciality: s.name, 'File revenue': s.file, Attributed: s.revenue, 'Visits matched': s.visits })));
+  XLSX.writeFile(wb, `revenue-attribution-${document.getElementById('rev-period').value || 'all'}.xlsx`);
+};
+
+// ── Revenue upload ──
+window.handleRevenueFile = function(input) {
+  const file = input.files[0];
+  input.value = '';
+  if(!file) return;
+  attachRevenue(); // the preview compares with the months already saved
+  const isCsv = /\.csv$/i.test(file.name);
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      // CSV is read as text so the spreadsheet library can't reinterpret day-first dates
+      const wb = isCsv ? XLSX.read(e.target.result, { type:'string', raw:true }) : XLSX.read(new Uint8Array(e.target.result), { type:'array' });
+      let best = null;
+      wb.SheetNames.forEach(name => {
+        const matrix = XLSX.utils.sheet_to_json(wb.Sheets[name], { header:1, defval:'', raw:true });
+        const layout = detectRevenueLayout(matrix);
+        if(!best || layout.score > best.layout.score) best = { matrix, layout };
+      });
+      openRevenueImport(best);
+    } catch(err) { showToast('Failed to read file: ' + err.message, true); }
+  };
+  if(isCsv) reader.readAsText(file); else reader.readAsArrayBuffer(file);
+};
+
+function openRevenueImport(file) {
+  revFile = file;
+  revPlan = null;
+  revSkipMonths = new Map();
+  ['date', 'speciality', 'amount', 'phone'].forEach(key => {
+    const el = document.getElementById('rev-col-' + key);
+    el.innerHTML = '<option value="-1">— Not chosen —</option>' + file.layout.headers.map((h, i) => `<option value="${i}">${esc(h)}</option>`).join('');
+    el.value = String(file.layout.columns[key]);
+  });
+  let saved = '';
+  try { saved = localStorage.getItem('imc_rev_window') || ''; } catch(e) { /* private mode */ }
+  document.getElementById('rev-window').value = +saved > 0 ? saved : DEFAULT_WINDOW_DAYS;
+  document.getElementById('rev-overlay').classList.add('open');
+  renderRevenuePreview();
+}
+window.closeRevenueImport = function() {
+  document.getElementById('rev-overlay').classList.remove('open');
+  revFile = null; revPlan = null; // the file's phone numbers are not kept
+  document.getElementById('rev-preview').innerHTML = '';
+};
+
+window.renderRevenuePreview = function() {
+  if(!revFile) return;
+  const status = document.getElementById('rev-status');
+  const preview = document.getElementById('rev-preview');
+  const btn = document.getElementById('rev-confirm-btn');
+  revPlan = null; btn.disabled = true; btn.textContent = 'Save'; preview.innerHTML = '';
+  const columns = {};
+  ['date', 'speciality', 'amount', 'phone'].forEach(k => { columns[k] = +document.getElementById('rev-col-' + k).value; });
+  if(columns.date < 0 || columns.amount < 0 || columns.phone < 0) { status.textContent = 'Choose the date, revenue and phone columns.'; return; }
+  if(!revenueReady || !ALL_LEADS.length) {
+    if(!revenueReady && !unsubRevenue) { status.textContent = document.getElementById('rev-error').textContent || 'Saved months could not be loaded.'; return; }
+    status.textContent = 'Loading the leads and the saved months...';
+    setTimeout(renderRevenuePreview, 700);
+    return;
+  }
+  const windowDays = Math.round(+document.getElementById('rev-window').value);
+  if(!(windowDays > 0)) { status.textContent = 'Enter the attribution window in days.'; return; }
+  const { rows, skipped } = parseRevenueRows(revFile.matrix, revFile.layout.headerRow, columns);
+  const months = attributeRevenue(rows, ALL_LEADS, windowDays);
+  const saved = new Map(REVENUE_MONTHS.map(m => [m.id, m]));
+  // A month that would replace a much bigger saved one is usually a few stray rows: left unticked.
+  months.forEach(m => { const old = saved.get(m.month); if(old && !revSkipMonths.has(m.month)) revSkipMonths.set(m.month, m.rows < old.rows / 2); });
+  revPlan = { months, windowDays };
+  const noPhone = months.reduce((s, m) => s + m.rowsNoPhone, 0);
+  status.innerHTML = [
+    `<strong>${rows.length.toLocaleString()}</strong> revenue rows read`,
+    noPhone ? `${noPhone.toLocaleString()} without a usable phone number (counted in file revenue, cannot be matched)` : '',
+    skipped.noDate ? `⚠ ${skipped.noDate.toLocaleString()} row(s) without a readable date left out (SAR ${revMoney(skipped.noDateAmount)}) — a totals row at the bottom is expected here` : '',
+    skipped.noAmount ? `${skipped.noAmount.toLocaleString()} row(s) without an amount left out` : '',
+  ].filter(Boolean).join('<br>');
+  if(!months.length) return;
+  preview.innerHTML = `<table><thead><tr><th></th><th>Month of visit</th><th style="text-align:right">Rows</th><th style="text-align:right">File revenue</th><th style="text-align:right">Attributed</th><th style="text-align:right">Share</th><th style="text-align:right">Patients</th><th>Saved now</th></tr></thead><tbody>${months.map(m => {
+    const old = saved.get(m.month);
+    return `<tr>
+      <td><input type="checkbox" ${revSkipMonths.get(m.month) ? '' : 'checked'} onchange="toggleRevenueMonth('${esc(m.month)}', this.checked)"></td>
+      <td style="white-space:nowrap">${esc(revMonthName(m.month))}</td>
+      <td style="text-align:right">${m.rows.toLocaleString()}</td>
+      <td style="text-align:right">${revMoney(m.fileRevenue)}</td>
+      <td style="text-align:right;font-weight:700">${revMoney(m.attributedRevenue)}</td>
+      <td style="text-align:right">${revShare(m.attributedRevenue, m.fileRevenue)}</td>
+      <td style="text-align:right">${m.matchedPhones.toLocaleString()}</td>
+      <td style="font-size:11px">${old ? `Replaces ${(old.rows || 0).toLocaleString()} rows, SAR ${revMoney(old.fileRevenue || 0)}` : 'New'}</td>
+    </tr>`;
+  }).join('')}</tbody></table>`;
+  updateRevenueButton();
+};
+function updateRevenueButton() {
+  const n = revPlan ? revPlan.months.filter(m => !revSkipMonths.get(m.month)).length : 0;
+  const btn = document.getElementById('rev-confirm-btn');
+  btn.disabled = !n;
+  btn.textContent = n ? `Save ${n} month${n === 1 ? '' : 's'}` : 'Save';
+}
+window.toggleRevenueMonth = function(month, on) { revSkipMonths.set(month, !on); updateRevenueButton(); };
+
+window.confirmRevenueImport = async function() {
+  if(!revPlan) return;
+  const months = revPlan.months.filter(m => !revSkipMonths.get(m.month));
+  if(!months.length) return;
+  const leadWrites = planLeadRevenue(ALL_LEADS, months);
+  const btn = document.getElementById('rev-confirm-btn');
+  btn.disabled = true; btn.textContent = 'Saving...';
+  try {
+    try { localStorage.setItem('imc_rev_window', String(revPlan.windowDays)); } catch(e) { /* private mode */ }
+    await saveRevenueAttribution(months, leadWrites);
+    closeRevenueImport();
+    document.getElementById('rev-period').value = '';
+    renderRevenue();
+    showToast(`✓ Saved ${months.length} month${months.length === 1 ? '' : 's'} — revenue updated on ${leadWrites.length} lead${leadWrites.length === 1 ? '' : 's'}`, false, 5000);
+  } catch(e) {
+    updateRevenueButton();
+    document.getElementById('rev-status').textContent = e.code === 'permission-denied' ? revRulesMessage() : 'Save failed: ' + e.message + ' — uploading the same file again is safe.';
+  }
+};
+
+window.removeRevenueMonth = async function(month) {
+  if(!ALL_LEADS.length) { showToast('Leads are still loading', true); return; }
+  const leadWrites = planLeadRevenue(ALL_LEADS, [{ month, matches: {} }]);
+  if(!confirm(`Remove ${revMonthName(month)}? Its figures are deleted and its amounts taken off ${leadWrites.length} lead(s). Uploading the file again restores them.`)) return;
+  try { await deleteRevenueMonth(month, leadWrites); showToast('Month removed'); }
+  catch(e) { showToast('Remove failed: ' + e.message, true); }
+};
+
 // ── MODERATION INQUIRIES ───────────────────────────────────────────────
 // Recorded like leads, never assigned to an agent. Loaded only once this view is opened (read quota).
 window.showCrmView = function(view) {
-  const inq = view === 'inquiries';
-  document.getElementById('leads-view').style.display = inq ? 'none' : '';
-  document.getElementById('inquiries-view').style.display = inq ? '' : 'none';
-  document.getElementById('crm-view-leads').classList.toggle('btn-primary', !inq);
-  document.getElementById('crm-view-inquiries').classList.toggle('btn-primary', inq);
-  if(inq) { attachInquiries(); renderInquiries(); }
+  ['leads', 'inquiries', 'revenue'].forEach(v => {
+    document.getElementById(v + '-view').style.display = v === view ? '' : 'none';
+    document.getElementById('crm-view-' + v).classList.toggle('btn-primary', v === view);
+  });
+  if(view === 'inquiries') { attachInquiries(); renderInquiries(); }
+  if(view === 'revenue') { attachRevenue(); renderRevenue(); }
 };
 
 function setInqError(msg) {

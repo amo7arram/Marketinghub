@@ -6,31 +6,6 @@ The complete, current feature set, organized by which file/role it lives in. Thi
 
 ---
 
-## Planned — agreed direction, NOT built yet
-
-Nothing in this section exists in the app. Move an entry to its normal place in this file when it ships.
-
-### Revenue attribution (Leads CRM, admin only)
-**Purpose:** monthly, match recorded revenue to leads by phone number and report how much revenue the leads account for.
-
-**Input:** an Excel file. Only four columns are read — **date of visit, speciality, revenue, phone number**; any other column is ignored. The file is processed in the browser and is not uploaded; unmatched phone numbers are not stored.
-
-**Matching rules (defaults):**
-- Attribution window: **90 days** after the lead's Date Created (editable per run). A visit dated before the lead is not counted.
-- Several leads with one phone: the **latest lead before the visit** gets the revenue, so no amount is counted twice.
-- **All leads** count, split into "marked Booked" and "not marked Booked".
-- Re-uploading a month **replaces** that month's figures.
-- After a preview and confirmation, matched leads get their revenue value filled. Contact Status and Outcome are not changed.
-- Negative amounts (refunds) reduce the total. Amounts are reported as they are in the file (VAT treatment to be confirmed).
-
-**Report:** file revenue, attributed revenue and share; matched patients (phones) and visits; breakdown by campaign, source, department, entity, visit speciality and month; booked vs not marked booked; Excel export of the summary.
-
-**Changes needed elsewhere:** campaign ROI currently counts `revenueValue` only for Booked leads; it must count any attributed revenue, in every place that totals it.
-
-**Limit:** with these four columns, new and existing patients cannot be told apart (except visits in the same file dated before the lead). "Attributed" means the phone matched within the window, not proof that the campaign caused the visit.
-
----
-
 ## Public Portal (`index.html`) — no login required*
 
 *unless the Public Access Gate is enabled in admin Settings.
@@ -196,6 +171,14 @@ Plans a month of proactive activities for each entity, acting as that entity's a
   - **Screen:** month navigator and Show All Time; counts (total, inquiries, booking requests, new clients, already a lead, converted) and by source; keyword **topics** from the comments (price, appointment, insurance, offers, doctor, location/hours, results, complaint, jobs), click one to filter; search, type and source filters; WhatsApp, delete, Excel export.
   - **Convert to lead** - a button on each row (never automatic, booking requests included). Choose department, entity, campaign and agent; the lead is created Untouched, dated the day of the inquiry, with the comment. The inquiry then leaves the list (tick "Show converted" to see it); deleting that lead brings it back. A converted inquiry still counts in the inquiry totals.
   - **Public dashboard:** Leads & Attribution and the new view's Leads panel show the **count** only, from `config/inquiry_stats`, updated on each import or delete.
+- **Revenue attribution** (the **Revenue attribution** switch at the top of the tab; admin only) - match a monthly revenue file to leads by phone number.
+  - **Input:** Excel or CSV. Only **date of visit, speciality, revenue, phone number** are read (title rows above the header are skipped; the four columns are guessed from the headings and can be changed in the dialog). Processed in the browser, not uploaded; phone numbers that match no lead are not saved.
+  - **Matching:** a visit counts for a lead with the same phone created on or before the visit and at most **90 days** earlier (editable per upload). Several such leads: the **latest** gets it, so nothing is counted twice. All leads count, booked or not. Negative amounts reduce the total; amounts are taken as written. Rows without a readable date (such as a totals row) are left out and reported.
+  - **Preview, then save** by visit month. Saving a month **replaces** it; a month that would replace one with more than twice as many rows is left unticked. A month can be removed (🗑), which takes its amounts off the leads again.
+  - **On the leads:** matched leads get their Revenue Value filled (sum of their attributed months) and the field is locked in both edit windows; status is not changed. A value typed by hand earlier comes back if the lead loses all attributed months.
+  - **Report** (all months or one): file revenue, attributed and share, matched patients and visits, revenue from booked leads; by campaign, source, department, entity, visit speciality and booked/not booked; Excel export without names or phones. Campaign, source, department and entity are read from the leads as they are now.
+  - **Campaign ROI** (here and on the public dashboard) counts attributed revenue for any lead, booked or not. The public `lead_stats` publishes ROI only, not revenue amounts.
+  - **Limit:** new and existing patients cannot be told apart; "attributed" means the phone matched within the window, not proof the campaign caused the visit.
 - **"📋 Process Reference"** link to `docs/lead-management-process.html`, the end-to-end lead management process diagram
 
 ### Budget

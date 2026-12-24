@@ -220,6 +220,10 @@ service cloud.firestore {
     match /inquiries/{doc} {
       allow read, write: if isAdmin();
     }
+    // ── REVENUE ATTRIBUTION — monthly revenue per matched lead; admin only ──
+    match /revenue_attribution/{month} {
+      allow read, write: if isAdmin();
+    }
     match /config/inquiry_stats {
       // Public-readable counts by month only, zero PII (same pattern as lead_stats).
       allow read: if true;
