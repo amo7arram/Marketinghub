@@ -99,14 +99,14 @@ Plans a month of proactive activities for each entity, acting as that entity's a
 - **Nothing is saved.** Purely ephemeral — the "🖨️ Download (Print to PDF)" button uses the browser's own print dialog against a dedicated print stylesheet; re-generating or navigating away discards the report
 - Degrades gracefully: a report still generates with no images/competitor section if Metricool isn't connected, and any individual failed sub-fetch (one competitor network, the post-media call) is noted in a "Data Completeness" footer rather than failing the whole report
 
-### Business Development
+### Business Development *(currently hidden from the admin menu, code intact)*
 - BD card CRUD (partnerships, outreach activities)
 - Annual KPI targets (views, impressions, engagements, website visitors, leads, bookings) — actuals computed live: Views/Impressions/Engagements from `config/metricool_stats`, Leads/Bookings from the real `leads` collection via `config/lead_stats`, Website Visitors from a manual monthly entry (the only figure still without an automated source — see Dashboard Metrics below)
 
-### Well-span / Loyalty
+### Well-span / Loyalty *(currently hidden from the admin menu, code intact)*
 - Package and loyalty card CRUD, shown on the corresponding public pages
 
-### Offers Catalog — replaces the retired Promotions feature
+### Offers Catalog — replaces the retired Promotions feature *(currently hidden from the admin menu, code intact)*
 - Excel-driven, not manually entered: upload Finance's master price/discount sheet, review a preview, then publish — this wholesale-replaces the entire live catalog every time, so re-uploading whenever Finance's sheet changes is the entire maintenance workflow
 - Data is sharded one Firestore document per branch (not one giant document), grouped automatically from Finance's `Provider` column — a code (`IMC`/`FC`/`MC`/`RS`) mapped to a real branch name; a cell can list several branches at once (comma-separated) and the offer is pushed to each one
 - **Only `Status: Active` rows are imported** — Finance's sheet carries a large volume of `Inactive` (retired/previously-used) codes plus `Approved`/`Pending` (not yet live) rows that must never reach the public catalog
@@ -117,7 +117,7 @@ Plans a month of proactive activities for each entity, acting as that entity's a
 - Shows last-updated timestamp, total offer count, and a live per-branch breakdown table at the top, so it's always obvious how current the public catalog is
 - Publishes to the public `offers.html` page (see below) and to Contact Center Control's read-only Offers tab
 
-### Landing Pages
+### Landing Pages *(currently hidden from the admin menu, code intact)*
 - Build lead-capture pages entirely from the admin: Title, Slug (auto-generated from Title, editable until first save, then locked so a live campaign URL is never silently broken), Headline, Subheadline, Body Content, optional Hero Image URL (pasted link — no file upload exists anywhere in this app), CTA Button Text, linked Campaign (for attribution), Department, Entity, and a Draft/Published status
 - **Body Content accepts pasted HTML**, not just plain text — tables, formatting, links, content copied from an externally-built page all work. A live preview panel in the admin form shows exactly what will render publicly, since the content is sanitized (via DOMPurify) before ever reaching a visitor — `<script>` tags, event handlers, and unsafe URLs are stripped, everything else (including inline styles) passes through
 - **Custom post-submission behavior, per page**: an optional Thank You Message (overrides the generic default) and an optional Redirect URL — if set, the visitor is sent straight there after submitting (e.g. a booking page or WhatsApp link) instead of ever seeing an inline thank-you message

@@ -298,7 +298,9 @@ tr.row-overdue:hover td{background:#FFD6D6}
         <div class="tab-dropdown-item" onclick="switchTab('marketingactions',this,'group-initiatives')">Marketing Actions</div>
       </div>
     </div>
-    <div class="tab-group" id="group-bd">
+    <!-- Business Dev (Offers Catalog, Well-span, Loyalty too) and Landing Pages are hidden for now:
+         remove their style="display:none" to bring them back. -->
+    <div class="tab-group" id="group-bd" style="display:none">
       <div class="tab-group-label" onclick="toggleTabGroup('group-bd')">Business Dev <span class="tab-group-arrow">▾</span></div>
       <div class="tab-dropdown">
         <div class="tab-dropdown-item" onclick="switchTab('bd',this,'group-bd')">Business Dev</div>
@@ -308,7 +310,7 @@ tr.row-overdue:hover td{background:#FFD6D6}
       </div>
     </div>
     <div class="tab" onclick="switchTab('leads',this)">Leads CRM</div>
-    <div class="tab" onclick="switchTab('landingpages',this)">Landing Pages</div>
+    <div class="tab" onclick="switchTab('landingpages',this)" style="display:none">Landing Pages</div>
     <div class="tab" onclick="switchTab('budget',this)">Budget</div>
     <div class="tab" onclick="switchTab('resources',this)">Brand Resources</div>
     <div class="tab" onclick="switchTab('metrics',this)">Dashboard Metrics</div>
