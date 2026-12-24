@@ -496,6 +496,11 @@ tr.row-overdue:hover td{background:#FFD6D6}
 
     <!-- LEADS CRM PAGE -->
     <div class="page" id="page-leads">
+      <div style="display:flex;gap:6px;margin-bottom:12px">
+        <button class="btn btn-sm btn-primary" id="crm-view-leads" onclick="showCrmView('leads')">Leads</button>
+        <button class="btn btn-sm" id="crm-view-inquiries" onclick="showCrmView('inquiries')" title="Moderation inquiries — recorded like leads, never assigned to agents">Moderation inquiries</button>
+      </div>
+      <div id="leads-view">
       <!-- Automatic-sync status (set up under Settings → Lead Automation) -->
       <div id="la-chip" onclick="switchTab('settings', document.querySelector('#admin-tabs .tab[onclick*=settings]'))" title="Open Lead Automation settings" style="display:none;cursor:pointer;font-size:12px;margin-bottom:12px;padding:8px 14px;border-radius:var(--radius);background:var(--surface);border:1px solid var(--border)"></div>
       <!-- Month navigator — scopes the stat cards AND the table below to leads
@@ -608,6 +613,59 @@ tr.row-overdue:hover td{background:#FFD6D6}
         </table>
       </div>
       <div id="leads-pagination" style="display:flex;align-items:center;justify-content:space-between;margin-top:12px;font-size:12px;color:var(--text-3)"></div>
+      </div><!-- /leads-view -->
+
+      <!-- MODERATION INQUIRIES — recorded like leads, never assigned to agents -->
+      <div id="inquiries-view" style="display:none">
+        <div id="inq-error" style="display:none;background:#FDE4E4;color:#9B2020;border-radius:var(--radius);padding:10px 14px;font-size:12px;margin-bottom:12px"></div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 16px">
+          <div style="display:flex;align-items:center;gap:10px">
+            <button class="btn btn-sm" onclick="shiftInquiryMonth(-1)">◀</button>
+            <div style="font-family:'Syne',sans-serif;font-weight:800;font-size:15px;color:var(--navy);min-width:150px;text-align:center" id="inq-month-label">—</div>
+            <button class="btn btn-sm" onclick="shiftInquiryMonth(1)">▶</button>
+          </div>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-2);cursor:pointer">
+            <input type="checkbox" id="inq-show-all" onchange="toggleInquiryShowAll()"> Show All Time
+          </label>
+        </div>
+        <div class="budget-stats" style="grid-template-columns:repeat(6,1fr);margin-bottom:12px">
+          <div class="budget-stat"><div class="budget-stat-label">Total</div><div class="budget-stat-val" id="inq-total">—</div></div>
+          <div class="budget-stat"><div class="budget-stat-label">Inquiries</div><div class="budget-stat-val" id="inq-questions">—</div></div>
+          <div class="budget-stat" style="border-left:3px solid #9B5800"><div class="budget-stat-label">Booking requests</div><div class="budget-stat-val" id="inq-bookings" style="color:#9B5800">—</div></div>
+          <div class="budget-stat"><div class="budget-stat-label">New clients</div><div class="budget-stat-val" id="inq-new">—</div></div>
+          <div class="budget-stat"><div class="budget-stat-label">Already a lead</div><div class="budget-stat-val" id="inq-islead">—</div></div>
+          <div class="budget-stat" style="border-left:3px solid var(--green)"><div class="budget-stat-label">Converted to lead</div><div class="budget-stat-val" id="inq-converted" style="color:var(--green)">—</div></div>
+        </div>
+        <div id="inq-sources" style="font-size:12px;color:var(--text-2);margin-bottom:8px"></div>
+        <div id="inq-topics" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px"></div>
+        <div class="toolbar">
+          <div class="filters">
+            <input class="filter-input" type="text" id="inq-search" placeholder="Search name, phone or comment..." oninput="resetInquiryPage()" style="width:240px">
+            <select class="filter-select" id="inq-filter-type" onchange="resetInquiryPage()">
+              <option value="">All types</option><option value="Inquiry">Inquiry</option><option value="Booking">Booking request</option>
+            </select>
+            <select class="filter-select" id="inq-filter-source" onchange="resetInquiryPage()"><option value="">All sources</option></select>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-2);cursor:pointer">
+              <input type="checkbox" id="inq-show-converted" onchange="resetInquiryPage()"> Show converted
+            </label>
+          </div>
+          <div style="display:flex;gap:8px">
+            <label class="btn" style="cursor:pointer">
+              📁 Upload Excel
+              <input type="file" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleInquiryFile(this)">
+            </label>
+            <button class="btn btn-primary" onclick="openInquiryImport()">🔗 Import from Google Sheet</button>
+            <button class="btn" onclick="exportInquiries()" title="Excel file of every inquiry matching the month and filters shown">⬇️ Export</button>
+          </div>
+        </div>
+        <div class="lead-wrap">
+          <table class="lead-tbl">
+            <thead><tr><th>Date</th><th>Name</th><th>Phone</th><th>Type</th><th>Client</th><th>Source</th><th>Comment</th><th>Notes</th><th></th></tr></thead>
+            <tbody id="inq-table-body"><tr><td colspan="9" class="empty">Loading inquiries...</td></tr></tbody>
+          </table>
+        </div>
+        <div id="inq-pagination" style="display:flex;align-items:center;justify-content:space-between;margin-top:12px;font-size:12px;color:var(--text-3)"></div>
+      </div>
     </div>
 
     <!-- LANDING PAGES PAGE -->
@@ -2211,6 +2269,61 @@ tr.row-overdue:hover td{background:#FFD6D6}
   </div>
 </div>
 
+<!-- ── MODERATION INQUIRIES: IMPORT ── -->
+<div class="modal-overlay" id="inq-import-overlay">
+  <div class="modal" style="width:680px">
+    <div class="modal-header">
+      <div class="modal-title">Import moderation inquiries</div>
+      <button class="modal-close" onclick="closeInquiryImport()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="inq-link-block">
+        <div style="font-size:11px;color:var(--text-3);background:var(--bg);padding:10px 12px;border-radius:var(--radius);margin-bottom:14px;line-height:1.6">
+          The sheet needs link-sharing set to "Anyone with the link can view" — that means anyone holding the link can read the names and phone numbers in it. To keep it private, restrict it and use Upload Excel instead. One phone on one day counts as one inquiry, and importing the same sheet again adds nothing.
+        </div>
+        <div class="field-group">
+          <label class="field-label">Google Sheet Link</label>
+          <input class="field-input" id="inq-url" placeholder="https://docs.google.com/spreadsheets/d/...">
+        </div>
+      </div>
+      <div class="field-group">
+        <label class="field-label">Start from date <span style="color:var(--text-3);font-weight:400;font-size:11px">(optional — rows before this day are skipped)</span></label>
+        <input class="field-input" type="date" id="inq-from" style="max-width:180px" onchange="renderInquiryPreview()">
+      </div>
+      <button class="btn btn-primary" id="inq-fetch-btn" onclick="fetchInquirySheet()">Fetch & Preview</button>
+      <div id="inq-import-status" style="font-size:12px;color:var(--text-2);margin-top:10px;line-height:1.7"></div>
+      <div style="overflow:auto;max-height:260px;margin-top:10px">
+        <table id="inq-preview-table" style="font-size:11px;width:100%;border-collapse:collapse"></table>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeInquiryImport()">Cancel</button>
+      <button class="btn btn-primary" id="inq-confirm-btn" onclick="confirmInquiryImport()" disabled>Import</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── MODERATION INQUIRIES: CONVERT TO LEAD ── -->
+<div class="modal-overlay" id="inq-convert-overlay">
+  <div class="modal" style="width:440px">
+    <div class="modal-header">
+      <div class="modal-title">Convert to lead</div>
+      <button class="modal-close" onclick="closeConvertInquiry()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="inq-convert-who" style="font-size:12px;margin-bottom:12px;line-height:1.6"></div>
+      <div class="field-group"><label class="field-label">Department</label><select class="field-select" id="inq-convert-dept"></select></div>
+      <div class="field-group"><label class="field-label">Entity</label><select class="field-select" id="inq-convert-entity"></select></div>
+      <div class="field-group"><label class="field-label">Campaign</label><select class="field-select" id="inq-convert-campaign"></select></div>
+      <div class="field-group"><label class="field-label">Assign to agent</label><select class="field-select" id="inq-convert-agent"></select></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeConvertInquiry()">Cancel</button>
+      <button class="btn btn-primary" id="inq-convert-btn" onclick="confirmConvertInquiry()">Move to Leads</button>
+    </div>
+  </div>
+</div>
+
 <!-- ── EXPENSE FORM MODAL ── -->
 <div class="modal-overlay" id="expense-overlay">
   <div class="modal" style="width:480px">
@@ -2294,7 +2407,8 @@ import {
   watchWellspanPackages, addWellspanPackage, updateWellspanPackage, deleteWellspanPackage, WELLSPAN_ITEM_TYPES,
   watchLoyaltyCards, addLoyaltyCard, updateLoyaltyCard, deleteLoyaltyCard, SAMPLE_LOYALTY_CARDS,
   watchLeads, addLead, updateLead, deleteLead, bulkAddLeads, migrateLegacyLeadStatuses,
-  normalizePhone, normalizeAllLeadPhones, fixCorruptedLeadYears, updateLeadEntities,
+  normalizePhone, toWesternDigits, normalizeAllLeadPhones, fixCorruptedLeadYears, updateLeadEntities,
+  watchInquiries, saveInquiries, deleteInquiry, convertInquiryToLead, setInquiryStats,
   watchMarketingActions, addMarketingAction, updateMarketingAction, deleteMarketingAction, ACTION_STATUSES,
   CONTACT_STATUSES, OUTCOMES, CONTACT_STATUS_COLORS, OUTCOME_COLORS, CLOSURE_REASONS,
   fetchGoogleSheetCSV, parseGoogleSheetId, setLeadStats, getLeadStats,
@@ -2305,7 +2419,7 @@ import {
   HEALTH_DAY_CATEGORIES, getDeptColor
 } from './firebase-data.js';
 import {
-  parseCSVText, parseExcelDate, matchDepartment, mapLeadStatus,
+  parseCSVText, parseExcelDate, detectDateOrder, matchDepartment, mapLeadStatus,
   detectLeadColumns, normalizeLeadSource, buildLeadNotesWithLeftover, leadRowFields, mapEntity, AI_DEPT_ENABLED,
   createLeadAutomationRunner, eligibleAgents, PRESENCE_FRESH_MS,
   getSheets, sheetKey, SYNC_MAX_SHEETS, parseCSVRecords,
@@ -2316,6 +2430,7 @@ import {
   FIELDS as CAL_FIELDS, detectHeaderRow, detectColumns, buildCalendarRows, buildActivityDoc, buildCampaignDoc,
   undoTargets as calUndoTargets, newImportId, WEEKDAY_NAMES_EN
 } from './calendar-import.js';
+import { parseInquiryRows, planInquiryImport, inquiryTopics, TOPICS as INQ_TOPICS } from './inquiry-import.js';
 import { analyze as hcAnalyze, formatReport as hcFormatReport, AREAS as HC_AREAS } from './diagnostics.js';
 
 // Remembers script errors for Settings → System health check. Attached first, so an error anywhere later in
@@ -2436,6 +2551,12 @@ let unsubEntities = null;
 let unsubAnthropicKey = null;
 let unsubMetricoolSettings = null;
 let unsubLeads = null;
+// Moderation inquiries (attached only when that view is first opened)
+let ALL_INQUIRIES = [];
+let unsubInquiries = null;
+let inquiriesReady = false;
+let inqMonthOffset = 0, inqShowAll = false, inqPage = 1, inqTopic = '';
+let inqParsed = null, inqPlan = null, convertingInquiryId = null;
 let dateSortDir = null; // null = no sort, 'asc', 'desc'
 let reqSortDir = 'desc'; // requests default newest-first
 let activitiesMonthOffset = 0; // 0 = current month, -1 = prev, +1 = next
@@ -2529,6 +2650,10 @@ watchAuth(async user => {
     if(unsubAnthropicKey) unsubAnthropicKey();
     if(unsubMetricoolSettings) unsubMetricoolSettings();
     if(unsubLeads) unsubLeads();
+    if(unsubInquiries) unsubInquiries();
+    unsubInquiries = null; ALL_INQUIRIES = []; inquiriesReady = false; inqParsed = null; inqPlan = null;
+    closeInquiryImport(); closeConvertInquiry(); showCrmView('leads'); // no inquiry data may stay behind the login
+    document.getElementById('inq-table-body').innerHTML = '<tr><td colspan="9" class="empty">Loading inquiries...</td></tr>';
     if(unsubMarketingActions) unsubMarketingActions();
     if(unsubLandingPages) unsubLandingPages();
     if(unsubAnalyticsSettings) unsubAnalyticsSettings();
@@ -2560,7 +2685,7 @@ function initData() {
   unsubAnthropicKey = watchAnthropicKey(key  => { ANTHROPIC_API_KEY = key; loadApiKeyForm(); });
   unsubMetricoolSettings = watchMetricoolSettings(data => { METRICOOL_SETTINGS = data; loadMetricoolSettingsForm(); });
   unsubAnalyticsSettings = watchAnalyticsSettings(data => { ANALYTICS_SETTINGS = data; loadAnalyticsSettingsForm(); });
-  unsubLeads        = watchLeads(data        => { ALL_LEADS       = data; laMarkReady('leads'); renderLeadsTable(); renderLeadsStats(); renderLandingPagesTable(); });
+  unsubLeads        = watchLeads(data        => { ALL_LEADS       = data; laMarkReady('leads'); renderLeadsTable(); renderLeadsStats(); renderLandingPagesTable(); renderInquiries(); });
   unsubMarketingActions = watchMarketingActions(data => { ALL_MARKETING_ACTIONS = data; renderMarketingActionsTable(); });
   unsubLandingPages = watchLandingPages(data => { ALL_LANDING_PAGES = data; renderLandingPagesTable(); });
   unsubAdvisorBrief = watchAdvisorBrief(data => { ADVISOR_BRIEF = data; if(document.getElementById('page-advisor')?.classList.contains('active')) renderAdvisorBrief(); });
@@ -9513,7 +9638,7 @@ window.runMetricoolOrganicProbe = async function() {
 
 // ── SYSTEM HEALTH CHECK (Settings) ───────────────────────────────────────
 // Collects what is loaded on this page plus a few live tests, and hands it to diagnostics.js (pure) to judge.
-const HC_COLLECTIONS = ['initiatives', 'leads', 'team_members', 'roles', 'entities', 'requests', 'request_accounts', 'marketing_actions', 'bd_cards', 'health_days', 'resources', 'metrics', 'expenses', 'landing_pages', 'agent_presence'];
+const HC_COLLECTIONS = ['initiatives', 'leads', 'team_members', 'roles', 'entities', 'requests', 'request_accounts', 'marketing_actions', 'bd_cards', 'health_days', 'resources', 'metrics', 'expenses', 'landing_pages', 'agent_presence', 'inquiries'];
 const HC_NOT_FUNCTIONS = new Set(['if', 'for', 'while', 'switch', 'return', 'function', 'typeof', 'new', 'catch', 'else', 'confirm', 'alert', 'prompt', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'parseInt', 'parseFloat', 'String', 'Number', 'Boolean', 'Array', 'Object', 'JSON', 'Math', 'Date', 'Promise', 'Set', 'Map', 'isNaN', 'encodeURIComponent', 'decodeURIComponent', 'event', 'this', 'document', 'window']);
 // Every function a button/field in the page calls by name must exist on `window` — if part of the script failed to load,
 // the controls it would have served silently do nothing.
@@ -10201,6 +10326,7 @@ function renderCampaignPerformance() {
 window.filterLeadsByCampaign = function(campaignId) {
   const filter = document.getElementById('lead-filter-campaign');
   if(!filter) return;
+  showCrmView('leads'); // the drill-down lands on the leads list even if inquiries were on screen
   filter.value = campaignId;
   showAllLeadsTime(); // a campaign's leads span months; the panel above is all-time
   rerenderLeadsForScope();
@@ -10222,6 +10348,7 @@ window.filterLeadsByAgent = function(uid) {
 // without needing a dedicated dropdown filter for a comparatively rare click-through.
 window.filterLeadsByLandingPage = function(slug) {
   document.querySelector(`.tab[onclick*="switchTab('leads'"]`)?.click();
+  showCrmView('leads');
   const search = document.getElementById('lead-search');
   if(!search) return;
   search.value = slug;
@@ -10785,6 +10912,7 @@ window.handleExcelUpload = function(input) {
       const today = new Date();
       const todayStr = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
 
+      const dateOrder = dateCol ? detectDateOrder(rawRows.map(r => r[dateCol])) : 'dmy';
       pendingImportRows = rows.map((r,idx)=>{
         const rawDept = deptCol ? r[deptCol] : '';
         const f = leadRowFields(r, lc, headers);
@@ -10797,7 +10925,7 @@ window.handleExcelUpload = function(input) {
           source:        sourceCol ? normalizeLeadSource(r[sourceCol], isPlatformSource) : '',
           campaign:      campaignCol ? r[campaignCol]||'' : '',
           entity:        f.entity,   // mapped to the system's entities (جده → IMC …); '' if the sheet's wording isn't one we know
-          dateCreated:   dateCol ? parseExcelDate(rawRows[idx][dateCol]) : todayStr,
+          dateCreated:   dateCol ? parseExcelDate(rawRows[idx][dateCol], dateOrder) : todayStr,
           contactStatus: mappedStatus.contactStatus,
           outcome:       mappedStatus.outcome,
           notes:         f.notes,
@@ -10847,7 +10975,7 @@ function computeExcelImportRows() {
   const campaignId = document.getElementById('import-campaign').value;
   const campaignName = campaignId ? campaignTitleFor(campaignId) : '';
   const existingPhoneCampaignPairs = new Set(
-    ALL_LEADS.map(l => `${String(l.phone||'').replace(/\D/g,'')}__${l.campaignId||''}`)
+    ALL_LEADS.map(l => `${toWesternDigits(l.phone||'').replace(/\D/g,'')}__${l.campaignId||''}`)
   );
   const fromDate = importStartYmd(document.getElementById('import-from-date')?.value);
   return pendingImportRows.map(r => {
@@ -11075,7 +11203,7 @@ window.fetchAndPreviewSheet = async function() {
     // tracking. This only blocks re-importing the exact same person from
     // the exact same campaign twice (e.g. re-syncing the same sheet).
     const existingPhoneCampaignPairs = new Set(
-      ALL_LEADS.map(l => `${String(l.phone||'').replace(/\D/g,'')}__${l.campaignId||''}`)
+      ALL_LEADS.map(l => `${toWesternDigits(l.phone||'').replace(/\D/g,'')}__${l.campaignId||''}`)
     );
     const campaignId = document.getElementById('sheet-import-campaign').value;
     const campaignName = campaignId ? campaignTitleFor(campaignId) : '';
@@ -11090,6 +11218,7 @@ window.fetchAndPreviewSheet = async function() {
     const idCol = headers.find(h => h.toLowerCase() === 'id') || null;
     const knownRowIds = new Set(ALL_LEADS.map(l => l.sourceRowId).filter(Boolean).map(String));
 
+    const dateOrder = dateCol ? detectDateOrder(rows.map(r => r[dateCol])) : 'dmy';
     const allRows = rows.map(r=>{
       const rawDept = deptCol ? r[deptCol] : '';
       const sourceRowId = idCol && r[idCol] ? String(r[idCol]) : '';
@@ -11102,7 +11231,7 @@ window.fetchAndPreviewSheet = async function() {
         email: emailCol ? r[emailCol]||'' : '',
         source: sourceCol ? normalizeLeadSource(r[sourceCol], isPlatformSource) : '',
         entity: f.entity,   // mapped to the system's entities (جده → IMC …)
-        dateCreated: dateCol ? parseExcelDate(r[dateCol]) : '',
+        dateCreated: dateCol ? parseExcelDate(r[dateCol], dateOrder) : '',
         contactStatus: mappedStatus.contactStatus,
         outcome: mappedStatus.outcome,
         notes: f.notes, comment: f.comment, adName: f.adName,
@@ -11110,7 +11239,7 @@ window.fetchAndPreviewSheet = async function() {
         campaignId: campaignId || null,
         campaign: campaignId ? campaignName : '',
         _isDuplicate: (sourceRowId && knownRowIds.has(sourceRowId)) || existingPhoneCampaignPairs.has(pairKey), // older leads have no row id, so the phone+campaign rule still applies
-        _beforeStart: isBeforeImportStart(dateCol ? parseExcelDate(r[dateCol]) : '', fromDate), // older than the start date → skipped; a row with no readable date is kept
+        _beforeStart: isBeforeImportStart(dateCol ? parseExcelDate(r[dateCol], dateOrder) : '', fromDate), // older than the start date → skipped; a row with no readable date is kept
       };
       if(!f.department && f.deptGuess) row.departmentSource = 'keyword';
       if(sourceRowId) row.sourceRowId = sourceRowId;
@@ -11410,6 +11539,362 @@ function computeAndPublishLeadStats(delayMs) {
     } catch(e) { console.error('computeAndPublishLeadStats failed:', e); }
   }, delayMs || 800);
 }
+
+// ── MODERATION INQUIRIES ───────────────────────────────────────────────
+// Recorded like leads, never assigned to an agent. Loaded only once this view is opened (read quota).
+window.showCrmView = function(view) {
+  const inq = view === 'inquiries';
+  document.getElementById('leads-view').style.display = inq ? 'none' : '';
+  document.getElementById('inquiries-view').style.display = inq ? '' : 'none';
+  document.getElementById('crm-view-leads').classList.toggle('btn-primary', !inq);
+  document.getElementById('crm-view-inquiries').classList.toggle('btn-primary', inq);
+  if(inq) { attachInquiries(); renderInquiries(); }
+};
+
+function setInqError(msg) {
+  const el = document.getElementById('inq-error');
+  el.textContent = msg;
+  el.style.display = msg ? 'block' : 'none';
+}
+function inqRulesMessage() {
+  return 'The database does not allow inquiries yet: paste the current firestore.rules into Firebase Console → Firestore → Rules, publish, then reload this page.';
+}
+
+function attachInquiries() {
+  if(unsubInquiries) return;
+  unsubInquiries = watchInquiries(
+    data => { ALL_INQUIRIES = data; inquiriesReady = true; setInqError(''); renderInquiries(); },
+    err => {
+      inquiriesReady = false; unsubInquiries = null; // the listener is dead — opening the view again retries
+      setInqError(err.code === 'permission-denied' ? inqRulesMessage() : 'Could not load inquiries: ' + err.message);
+      document.getElementById('inq-table-body').innerHTML = '<tr><td colspan="9" class="empty">Not loaded</td></tr>';
+    });
+}
+
+function inqPeriod() {
+  const d = new Date();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + inqMonthOffset);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+}
+window.shiftInquiryMonth = function(delta) { inqShowAll = false; inqMonthOffset += delta; resetInquiryPage(); };
+window.toggleInquiryShowAll = function() { inqShowAll = document.getElementById('inq-show-all').checked; resetInquiryPage(); };
+window.resetInquiryPage = function() { inqPage = 1; renderInquiries(); };
+window.setInquiryTopic = function(i) { const t = INQ_TOPICS[i]; inqTopic = inqTopic === t ? '' : t; resetInquiryPage(); };
+
+// Facts worked out on screen, so they stay right as leads and inquiries change.
+function inquiryContext() {
+  const leadIds = new Set(ALL_LEADS.map(l => l.id));
+  const leadPhones = new Set(ALL_LEADS.map(l => l.phone).filter(Boolean));
+  const firstDay = new Map();
+  ALL_INQUIRIES.forEach(q => { if(q.phone && q.date && (!firstDay.has(q.phone) || q.date < firstDay.get(q.phone))) firstDay.set(q.phone, q.date); });
+  return {
+    // deleting the lead later brings the inquiry back to the list
+    converted: q => !!q.convertedLeadId && (!ALL_LEADS.length || leadIds.has(q.convertedLeadId)),
+    isLead: q => !!q.phone && leadPhones.has(q.phone),
+    isRepeat: q => !!q.phone && !!q.date && firstDay.get(q.phone) < q.date,
+  };
+}
+
+function inquiriesInMonth() {
+  if(inqShowAll) return ALL_INQUIRIES;
+  const period = inqPeriod();
+  return ALL_INQUIRIES.filter(q => (q.date || '').startsWith(period));
+}
+
+function filteredInquiries(ctx) {
+  const search = toWesternDigits(document.getElementById('inq-search').value).trim().toLowerCase();
+  const asPhone = /^[\d\s+()-]{3,}$/.test(search) ? normalizePhone(search) : '';
+  const type = document.getElementById('inq-filter-type').value;
+  const source = document.getElementById('inq-filter-source').value;
+  const showConverted = document.getElementById('inq-show-converted').checked;
+  return inquiriesInMonth().filter(q =>
+    (showConverted || !ctx.converted(q)) &&
+    (!type || q.contactType === type) &&
+    (!source || q.source === source) &&
+    (!inqTopic || inquiryTopics(q.comment).includes(inqTopic)) &&
+    (!search || `${q.name || ''} ${q.phone || ''} ${q.phoneRaw || ''} ${q.comment || ''}`.toLowerCase().includes(search) || (asPhone && (q.phone || '').includes(asPhone)))
+  ).sort((a, b) => `${b.date || ''} ${b.time || ''}`.localeCompare(`${a.date || ''} ${a.time || ''}`));
+}
+
+function renderInquiries() {
+  if(document.getElementById('inquiries-view').style.display === 'none') return;
+  const [y, m] = inqPeriod().split('-').map(Number);
+  document.getElementById('inq-month-label').textContent = inqShowAll ? 'All Time' : new Date(y, m-1, 1).toLocaleDateString('en-US', { month:'long', year:'numeric' });
+  document.getElementById('inq-show-all').checked = inqShowAll;
+  if(!inquiriesReady) return;
+
+  const ctx = inquiryContext();
+  const scope = inquiriesInMonth();
+  const set = (id, n) => { document.getElementById(id).textContent = n.toLocaleString(); };
+  set('inq-total', scope.length);
+  set('inq-questions', scope.filter(q => q.contactType === 'Inquiry').length);
+  set('inq-bookings', scope.filter(q => q.contactType === 'Booking').length);
+  set('inq-new', scope.filter(q => q.clientType === 'New').length);
+  set('inq-islead', scope.filter(q => ctx.isLead(q) && !ctx.converted(q)).length);
+  set('inq-converted', scope.filter(q => ctx.converted(q)).length);
+
+  const bySource = {};
+  scope.forEach(q => { const s = q.source || 'Unknown'; bySource[s] = (bySource[s] || 0) + 1; });
+  const repeats = scope.filter(q => ctx.isRepeat(q)).length;
+  document.getElementById('inq-sources').innerHTML = scope.length
+    ? Object.entries(bySource).sort((a, b) => b[1] - a[1]).map(([s, n]) => `${esc(s)} <strong>${n}</strong>`).join(' · ') + (repeats ? ` · wrote on an earlier day too <strong>${repeats}</strong>` : '')
+    : '';
+
+  const sel = document.getElementById('inq-filter-source');
+  const chosen = sel.value;
+  const sources = [...new Set(ALL_INQUIRIES.map(q => q.source).filter(Boolean))].sort();
+  sel.innerHTML = '<option value="">All sources</option>' + sources.map(s => `<option>${esc(s)}</option>`).join('');
+  sel.value = sources.includes(chosen) ? chosen : '';
+
+  const topicCounts = {};
+  scope.forEach(q => inquiryTopics(q.comment).forEach(t => { topicCounts[t] = (topicCounts[t] || 0) + 1; }));
+  document.getElementById('inq-topics').innerHTML = INQ_TOPICS.map((t, i) => (topicCounts[t] || inqTopic === t)
+    ? `<button class="btn btn-sm${inqTopic === t ? ' btn-primary' : ''}" onclick="setInquiryTopic(${i})" title="Show only comments about this">${esc(t)} · ${topicCounts[t] || 0}</button>` : '').join('');
+
+  const list = filteredInquiries(ctx);
+  const pages = Math.max(1, Math.ceil(list.length / 50));
+  inqPage = Math.min(inqPage, pages);
+  const shown = list.slice((inqPage-1) * 50, inqPage * 50);
+  const body = document.getElementById('inq-table-body');
+  body.innerHTML = shown.length ? shown.map(q => {
+    const notes = [
+      ctx.converted(q) ? '<span class="type-pill" style="background:#D4F0E2;color:#0D6E44">Converted</span>' : '',
+      !ctx.converted(q) && ctx.isLead(q) ? '<span class="type-pill" style="background:#E4EDFF;color:#1649A3">Already a lead</span>' : '',
+      ctx.isRepeat(q) ? '<span class="type-pill">Repeat</span>' : '',
+      (q.entries || []).length > 1 ? `<span class="type-pill">${q.entries.length} messages</span>` : '',
+      !q.phone ? '<span class="type-pill" style="background:#FDE4E4;color:#B0234A">No usable phone</span>' : '',
+    ].filter(Boolean).join(' ');
+    return `<tr>
+      <td style="white-space:nowrap">${esc(formatLeadDate(q.date) || '—')}<div style="font-size:10px;color:var(--text-3)">${esc((q.time || '').slice(0,5))}</div></td>
+      <td style="font-weight:600">${esc(q.name || '—')}</td>
+      <td style="white-space:nowrap"${q.phoneRaw ? ` title="As typed: ${esc(q.phoneRaw)}"` : ''}>${esc(q.phone || q.phoneRaw || '—')}${q.phone && q.phoneRaw ? ' *' : ''}</td>
+      <td>${q.contactType === 'Booking' ? '<span class="type-pill" style="background:#FFF0D4;color:#9B5800">Booking request</span>' : esc(q.contactType || '—')}</td>
+      <td>${esc(q.clientType || '—')}</td>
+      <td>${esc(q.source || '—')}</td>
+      <td style="max-width:320px"><div title="${esc(q.comment || '')}" style="display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line" dir="auto">${esc(q.comment || '')}</div></td>
+      <td>${notes}</td>
+      <td style="white-space:nowrap;text-align:right">
+        ${q.phone && !ctx.converted(q) ? `<button class="btn btn-sm btn-primary" onclick="openConvertInquiry('${esc(q.id)}')" title="Move this person to the Leads list">Convert to lead</button>` : ''}
+        ${q.phone ? `<a class="btn btn-sm" href="https://wa.me/${esc(q.phone)}" target="_blank" rel="noopener" title="WhatsApp">💬</a>` : ''}
+        <button class="btn btn-sm btn-danger" onclick="removeInquiry('${esc(q.id)}')" title="Delete">🗑</button>
+      </td>
+    </tr>`;
+  }).join('') : `<tr><td colspan="9" class="empty">${ALL_INQUIRIES.length ? 'No inquiries match this month and these filters' : 'No inquiries yet — import the moderation sheet'}</td></tr>`;
+  document.getElementById('inq-pagination').innerHTML = list.length > 50
+    ? `<span>${list.length.toLocaleString()} inquiries</span><span><button class="btn btn-sm" ${inqPage<=1?'disabled':''} onclick="goInquiryPage(-1)">◀</button> Page ${inqPage} of ${pages} <button class="btn btn-sm" ${inqPage>=pages?'disabled':''} onclick="goInquiryPage(1)">▶</button></span>`
+    : `<span>${list.length.toLocaleString()} shown</span>`;
+}
+window.goInquiryPage = function(delta) { inqPage += delta; renderInquiries(); };
+
+window.exportInquiries = function() {
+  const ctx = inquiryContext();
+  const list = filteredInquiries(ctx);
+  if(!list.length) { showToast('Nothing to export', true); return; }
+  const rows = list.slice().reverse().map(q => ({
+    Date: q.date || '', Time: q.time || '', Name: q.name || '', Phone: q.phone || q.phoneRaw || '',
+    Type: q.contactType || '', Client: q.clientType || '', Source: q.source || '',
+    Topics: inquiryTopics(q.comment).join(', '), Comment: q.comment || '',
+    'Already a lead': ctx.isLead(q) ? 'Yes' : '', Converted: ctx.converted(q) ? 'Yes' : '',
+  }));
+  const ws = XLSX.utils.json_to_sheet(rows);
+  ws['!cols'] = [{wch:12},{wch:9},{wch:26},{wch:16},{wch:10},{wch:8},{wch:12},{wch:24},{wch:70},{wch:14},{wch:10}];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Inquiries');
+  XLSX.writeFile(wb, `moderation-inquiries-${inqShowAll ? 'all' : inqPeriod()}.xlsx`);
+};
+
+// Public counts for the dashboard — numbers only. Written after an import or delete, never from a listener.
+async function publishInquiryStats() {
+  if(!inquiriesReady) return;
+  const byMonth = {};
+  ALL_INQUIRIES.forEach(q => { const k = (q.date || '').slice(0,7); if(k) byMonth[k] = (byMonth[k] || 0) + 1; });
+  try { await setInquiryStats({ total: ALL_INQUIRIES.length, byMonth }); }
+  catch(e) { console.error('publishInquiryStats failed:', e); }
+}
+
+// ── Inquiry import ──
+function showInquiryImport(fromFile) {
+  attachInquiries(); // the duplicate check needs what is already stored
+  inqParsed = null;
+  inqPlan = null;
+  document.getElementById('inq-link-block').style.display = fromFile ? 'none' : '';
+  document.getElementById('inq-fetch-btn').style.display = fromFile ? 'none' : '';
+  let saved = '';
+  try { saved = localStorage.getItem('imc_inquiry_sheet_url') || ''; } catch(e) { /* private mode */ }
+  document.getElementById('inq-url').value = saved;
+  document.getElementById('inq-from').value = '';
+  document.getElementById('inq-import-status').innerHTML = '';
+  document.getElementById('inq-preview-table').innerHTML = '';
+  const btn = document.getElementById('inq-confirm-btn');
+  btn.disabled = true; btn.textContent = 'Import';
+  document.getElementById('inq-import-overlay').classList.add('open');
+}
+window.openInquiryImport = function() { showInquiryImport(false); };
+window.closeInquiryImport = function() { document.getElementById('inq-import-overlay').classList.remove('open'); inqParsed = null; inqPlan = null; };
+
+window.fetchInquirySheet = async function() {
+  const url = document.getElementById('inq-url').value.trim();
+  const status = document.getElementById('inq-import-status');
+  if(!parseGoogleSheetId(url)) { status.textContent = 'Paste a Google Sheet link first.'; return; }
+  status.textContent = 'Reading the sheet...';
+  try {
+    const csv = await fetchGoogleSheetCSV(url);
+    if(/^\s*</.test(csv)) throw new Error('The sheet is not shared — set it to "Anyone with the link can view", or use Upload Excel');
+    inqParsed = parseInquiryRows(parseCSVText(csv));
+    try { localStorage.setItem('imc_inquiry_sheet_url', url); } catch(e) { /* private mode */ }
+    renderInquiryPreview();
+  } catch(e) { inqParsed = null; status.textContent = 'Could not read the sheet: ' + e.message; }
+};
+
+window.handleInquiryFile = function(input) {
+  const file = input.files[0];
+  input.value = '';
+  if(!file) return;
+  const isCsv = /\.csv$/i.test(file.name);
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      let parsed;
+      if(isCsv) parsed = parseInquiryRows(parseCSVText(e.target.result)); // read as text: the spreadsheet library would read day-first dates month-first
+      else {
+        const wb = XLSX.read(new Uint8Array(e.target.result), { type:'array' });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        parsed = parseInquiryRows(XLSX.utils.sheet_to_json(ws, { defval:'', raw:false }), XLSX.utils.sheet_to_json(ws, { defval:'', raw:true }));
+      }
+      showInquiryImport(true);
+      inqParsed = parsed;
+      renderInquiryPreview();
+    } catch(err) { showToast('Failed to read file: ' + err.message, true); }
+  };
+  if(isCsv) reader.readAsText(file); else reader.readAsArrayBuffer(file);
+};
+
+window.renderInquiryPreview = function() {
+  if(!inqParsed) return;
+  const status = document.getElementById('inq-import-status');
+  const table = document.getElementById('inq-preview-table');
+  const btn = document.getElementById('inq-confirm-btn');
+  inqPlan = null; btn.disabled = true; btn.textContent = 'Import'; table.innerHTML = '';
+  if(inqParsed.error) { status.textContent = inqParsed.error; return; }
+  if(!inquiriesReady) {
+    if(!unsubInquiries) { status.textContent = 'Saved inquiries could not be loaded, so duplicates cannot be checked. ' + document.getElementById('inq-error').textContent; return; }
+    status.textContent = 'Loading the inquiries already saved, for the duplicate check...';
+    setTimeout(renderInquiryPreview, 700);
+    return;
+  }
+  const from = importStartYmd(document.getElementById('inq-from').value);
+  const rows = inqParsed.parsed.filter(p => !isBeforeImportStart(p.date, from));
+  inqPlan = planInquiryImport(rows, ALL_INQUIRIES);
+  const s = inqPlan.stats;
+  const ctx = inquiryContext();
+  const already = inqPlan.writes.filter(w => w.isNew && ctx.isLead(w.data)).length;
+  const older = inqParsed.parsed.length - rows.length;
+  const c = inqParsed.columns;
+  status.innerHTML = [
+    `<strong>${s.rows}</strong> rows → <strong>${s.inquiries}</strong> inquiries${s.mergedRows ? ` (${s.mergedRows} repeat row(s) from the same phone and day joined)` : ''}`,
+    `<strong>${s.added}</strong> new · <strong>${s.updated}</strong> with a new message · <strong>${s.unchanged}</strong> already imported`,
+    already ? `${already} of the new ones are already in Leads (imported and marked)` : '',
+    s.noPhone ? `⚠ ${s.noPhone} without a usable phone (imported and marked)` : '',
+    s.noDate ? `⚠ ${s.noDate} without a readable date — they appear only under Show All Time` : '',
+    older ? `${older} row(s) older than the start date skipped` : '',
+    `<span style="color:var(--text-3)">Columns used: ${[c.dateCol,c.nameCol,c.phoneCol,c.contactTypeCol,c.clientTypeCol,c.sourceCol,c.commentCol,c.departmentCol,c.entityCol,c.campaignCol].filter(Boolean).map(h => esc(h.replace(/\s*:\s*$/, ''))).join(' · ')}</span>`,
+  ].filter(Boolean).join('<br>');
+  if(inqPlan.writes.length) {
+    table.innerHTML = '<thead><tr><th>Date</th><th>Name</th><th>Phone</th><th>Type</th><th>Source</th><th>Comment</th></tr></thead><tbody>'
+      + inqPlan.writes.slice(0,10).map(w => `<tr><td style="white-space:nowrap">${esc(formatLeadDate(w.data.date) || 'not read')}</td><td>${esc(w.data.name)}</td><td>${esc(w.data.phone || w.data.phoneRaw)}</td><td>${esc(w.data.contactType)}</td><td>${esc(w.data.source)}</td><td dir="auto">${esc(w.data.comment.slice(0,80))}</td></tr>`).join('')
+      + '</tbody>';
+    btn.disabled = false;
+    btn.textContent = `Import ${inqPlan.writes.length}`;
+  }
+};
+
+window.confirmInquiryImport = async function() {
+  if(!inqParsed || !inquiriesReady) return;
+  renderInquiryPreview(); // plan again against what is stored right now
+  const plan = inqPlan;
+  if(!plan || !plan.writes.length) return;
+  const btn = document.getElementById('inq-confirm-btn');
+  btn.disabled = true; btn.textContent = 'Importing...';
+  try {
+    await saveInquiries(plan.writes);
+    const newest = plan.writes.map(w => w.data.date).filter(Boolean).sort().pop();
+    if(newest) {
+      const now = new Date(), [y, mo] = newest.split('-').map(Number);
+      inqMonthOffset = (y - now.getFullYear()) * 12 + (mo - 1 - now.getMonth());
+      inqShowAll = false;
+    }
+    closeInquiryImport();
+    resetInquiryPage();
+    showToast(`✓ Saved ${plan.writes.length} inquir${plan.writes.length === 1 ? 'y' : 'ies'}`);
+    publishInquiryStats();
+  } catch(e) {
+    btn.disabled = false; btn.textContent = `Import ${plan.writes.length}`;
+    document.getElementById('inq-import-status').textContent = e.code === 'permission-denied' ? inqRulesMessage() : 'Import failed: ' + e.message;
+  }
+};
+
+window.removeInquiry = async function(id) {
+  const q = ALL_INQUIRIES.find(x => x.id === id);
+  if(!q || !confirm(`Delete the inquiry from "${q.name || q.phone || 'unknown'}"? If it is still in the sheet, the next import brings it back.`)) return;
+  try { await deleteInquiry(id); showToast('Inquiry deleted'); publishInquiryStats(); }
+  catch(e) { showToast('Delete failed: ' + e.message, true); }
+};
+
+// ── Convert an inquiry to a lead (only ever by this button) ──
+window.openConvertInquiry = function(id) {
+  const q = ALL_INQUIRIES.find(x => x.id === id);
+  if(!q || !q.phone) return;
+  convertingInquiryId = id;
+  const fill = (elId, options, value) => {
+    const el = document.getElementById(elId);
+    el.innerHTML = options.map(([v, label]) => `<option value="${esc(v)}">${esc(label)}</option>`).join('');
+    el.value = options.some(([v]) => v === value) ? value : options[0][0];
+  };
+  fill('inq-convert-dept', DEPARTMENTS.map(d => [d, d]), DEPARTMENTS.includes(q.department) ? q.department : 'General / Brand');
+  fill('inq-convert-entity', [['', '— None —'], ...ALL_ENTITIES.map(e => [e.name, e.name])], q.entity || '');
+  fill('inq-convert-campaign', [['', '— Not linked to a campaign —'], ...ALL_INITIATIVES.filter(i => i.type === 'Campaign').map(c => [c.id, c.title || 'Untitled Campaign'])], '');
+  fill('inq-convert-agent', [['', '— Unassigned —'], ...ALL_TEAM_MEMBERS.filter(m => m.hasLoginAccount && m.authUid && m.active !== false).map(m => [m.authUid, m.name])], '');
+  const existing = ALL_LEADS.filter(l => l.phone === q.phone).length;
+  document.getElementById('inq-convert-who').innerHTML = `<strong>${esc(q.name || 'Unknown')}</strong> · ${esc(q.phone)} · ${esc(formatLeadDate(q.date) || 'no date')}`
+    + (existing ? `<br><span style="color:#B0234A">This phone is already on ${existing} lead record(s) — converting adds another.</span>` : '');
+  const btn = document.getElementById('inq-convert-btn');
+  btn.disabled = false; btn.textContent = 'Move to Leads';
+  document.getElementById('inq-convert-overlay').classList.add('open');
+};
+window.closeConvertInquiry = function() { document.getElementById('inq-convert-overlay').classList.remove('open'); convertingInquiryId = null; };
+
+window.confirmConvertInquiry = async function() {
+  const q = ALL_INQUIRIES.find(x => x.id === convertingInquiryId);
+  if(!q) return;
+  const val = id => document.getElementById(id).value;
+  const campaignId = val('inq-convert-campaign');
+  const agentSel = document.getElementById('inq-convert-agent');
+  const today = new Date();
+  const lead = {
+    name: q.name || 'Unknown', phone: q.phone, email: null,
+    source: q.source || '', department: val('inq-convert-dept'), entity: val('inq-convert-entity'),
+    campaignId: campaignId || null, campaign: campaignId ? campaignTitleFor(campaignId) : '',
+    // the day they first wrote, not the day of the click
+    dateCreated: q.date || `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`,
+    contactStatus: 'Untouched', outcome: 'Pending',
+    comment: String(q.comment || '').slice(0, 2000), adName: '',
+    notes: `Converted from a moderation ${q.contactType === 'Booking' ? 'booking request' : 'inquiry'}${q.date ? ' of ' + formatLeadDate(q.date) : ''}.`,
+  };
+  if(agentSel.value) { lead.assignedAgentUid = agentSel.value; lead.assignedAgentName = agentSel.options[agentSel.selectedIndex].textContent; }
+  const btn = document.getElementById('inq-convert-btn');
+  btn.disabled = true; btn.textContent = 'Moving...';
+  try {
+    await convertInquiryToLead(q.id, lead);
+    closeConvertInquiry();
+    renderInquiries();
+    const month = q.date ? new Date(q.date + 'T12:00:00').toLocaleDateString('en-US', { month:'short', year:'numeric' }) : '';
+    showToast(`✓ Moved to Leads${month ? ` — listed under ${month}` : ''}`, false, 4000);
+  } catch(e) {
+    btn.disabled = false; btn.textContent = 'Move to Leads';
+    showToast(e.code === 'permission-denied' ? inqRulesMessage() : 'Convert failed: ' + e.message, true, 6000);
+  }
+};
 
 // ── TOAST ─────────────────────────────────────────────────────────────
 let _toastTimer = null;

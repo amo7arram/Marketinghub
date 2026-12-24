@@ -7,7 +7,7 @@
 // unit-testable and keeps `firebase-data.js` the only place that touches
 // Firestore. (It does import two pure helpers from firebase-data.js.)
 
-import { DEPARTMENTS, normalizePhone } from './firebase-data.js';
+import { DEPARTMENTS, normalizePhone, toWesternDigits } from './firebase-data.js';
 
 // ── Tunables for the automatic sync ───────────────────────────────────────
 export const SYNC_OVERLAP_MS = 30 * 60 * 1000;   // re-examine the last 30 min each run, so a row that lands late in the sheet isn't missed
@@ -91,7 +91,19 @@ export function parseCSVText(text) {
 // Robust Excel date parser — handles ISO strings, DD/MM/YYYY, MM/DD/YYYY,
 // JS Date objects, and raw Excel serial numbers (the common causes of a
 // date column silently failing to import).
-export function parseExcelDate(raw) {
+// `order` settles "09/12/2026 12:34" (a date WITH a time): 'dmy' (default) or 'mdy' — get it
+// from detectDateOrder() over the whole column, since one value alone can't tell.
+export function detectDateOrder(values) {
+  let dmy = false, mdy = false;
+  for (const v of values || []) {
+    const m = toWesternDigits(v).trim().match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-]\d{4}/);
+    if (!m) continue;
+    if (+m[1] > 12) dmy = true;
+    if (+m[2] > 12) mdy = true;
+  }
+  return mdy && !dmy ? 'mdy' : 'dmy';
+}
+export function parseExcelDate(raw, order = 'dmy') {
   if (!raw) return '';
   if (raw instanceof Date && !isNaN(raw)) {
     // Use local date components, not toISOString() — toISOString() converts
@@ -99,8 +111,16 @@ export function parseExcelDate(raw) {
     // a timezone ahead of UTC (e.g. Asia/Riyadh, UTC+3).
     return `${raw.getFullYear()}-${String(raw.getMonth()+1).padStart(2,'0')}-${String(raw.getDate()).padStart(2,'0')}`;
   }
-  const s = String(raw).trim();
+  const s = toWesternDigits(raw).trim();
   if (!s) return '';
+  // A date WITH a time and a 4-digit year first ("23/12/2026 12:34:14", a Google Form timestamp).
+  // The browser's own parser reads these month-first, so they must not reach it.
+  const t = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})[\s,T]+\d{1,2}:\d{2}/);
+  if (t) {
+    const d = order === 'mdy' ? t[2] : t[1], mo = order === 'mdy' ? t[1] : t[2];
+    if (+d >= 1 && +d <= 31 && +mo >= 1 && +mo <= 12) return `${t[3]}-${mo.padStart(2,'0')}-${d.padStart(2,'0')}`;
+    return '';
+  }
   // Already ISO: YYYY-MM-DD
   if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.substring(0,10);
   // Raw Excel serial number (days since 1899-12-30) — this Date is
@@ -414,7 +434,7 @@ export function detectLeadColumns(headers, rows) {
   const sys = new Set([...META_SYSTEM_COLUMNS, ...(adNameCol ? [adNameCol] : [])]); // never offered as name/phone/email/… even if it happens to contain the word
   const nameCol      = claim(findColByKeywords(headers, ['name','اسم'], sys));
   const phoneCol      = claim(findColByKeywords(headers, ['phone','mobile','number','هاتف','جوال','موبايل'], sys)
-                          || sniffColumnByContent(headers, rows, sniffExclude(), v => { const d = v.replace(/\D/g,''); return d.length >= 7 && d.length <= 15; }));
+                          || sniffColumnByContent(headers, rows, sniffExclude(), v => { const d = toWesternDigits(v).replace(/\D/g,''); return d.length >= 7 && d.length <= 15; }));
   const emailCol      = claim(findColByKeywords(headers, ['email','ايميل','إيميل','بريد'], sys)
                           || sniffColumnByContent(headers, rows, sniffExclude(), v => v.includes('@')));
   const platformCol   = claim(findColByKeywords(headers, ['platform'], sys));
@@ -520,6 +540,7 @@ export function buildCandidates(csvText) {
   const timeCol = headers.find(h => h.toLowerCase() === 'created_time') || c.dateCol || null;
   const hintCols = headers.filter(h => ['form_name', 'ad_name', 'adset_name', 'campaign_name'].includes(h.toLowerCase()));
   if(c.adNameCol && !hintCols.includes(c.adNameCol)) hintCols.push(c.adNameCol); // an "offer name" column is as good a hint as Meta's ad_name
+  const dateOrder = c.dateCol ? detectDateOrder(rows.map(r => r[c.dateCol])) : 'dmy';
   const candidates = rows.map(r => {
     const rowTimeMs = timeCol ? parseRowTimeMs(r[timeCol]) : null;
     const f = leadRowFields(r, c, headers);
@@ -531,7 +552,7 @@ export function buildCandidates(csvText) {
       email: c.emailCol ? (r[c.emailCol] || '') : '',
       source: c.sourceCol ? normalizeLeadSource(r[c.sourceCol], c.isPlatformSource) : '',
       entity: f.entity, entityRaw: f.entityRaw,
-      sheetDate: c.dateCol ? parseExcelDate(r[c.dateCol]) : '',
+      sheetDate: c.dateCol ? parseExcelDate(r[c.dateCol], dateOrder) : '',
       notes: f.notes, comment: f.comment, adName: f.adName,
       department: f.department, deptGuess: f.deptGuess,
       campaignName: c.campaignCol ? (r[c.campaignCol] || '') : '',
@@ -541,7 +562,7 @@ export function buildCandidates(csvText) {
   return { candidates, columns: c, error: '' };
 }
 
-const digitsOnly = p => String(p || '').replace(/\D/g, '');
+const digitsOnly = p => toWesternDigits(p || '').replace(/\D/g, '');
 const dayNumber = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? Math.floor(Date.UTC(+m[1], +m[2]-1, +m[3]) / 86400000) : null; };
 
 // Which candidates are genuinely new. Rules, in order:

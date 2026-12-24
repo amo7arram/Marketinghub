@@ -960,13 +960,16 @@ import {
   watchInitiatives, watchResources, watchMetrics,
   watchBdCards, watchWellspanPackages, watchLoyaltyCards, watchBdTargets, watchEntities, watchHealthDays,
   watchLeadStats, watchMetricoolStats, watchOffersCatalogMeta, METRICOOL_SERIES, metricoolMonthlyValue,
-  getAccessGate, hashPassword,
+  getAccessGate, hashPassword, getInquiryStats,
   DEPARTMENTS, DEPT_COLORS, DEPT_BG, RESOURCE_TYPES, METRIC_NAMES, getDeptColor
 } from './firebase-data.js';
 
 let ALL_ENTITIES = [];
 let HEALTH_DAYS = [];
 let LEAD_STATS = null;
+let INQUIRY_STATS = null; // config/inquiry_stats — moderation inquiry counts by month, no personal data
+// Inquiries in one month (or all time when period is null); null until anything was published.
+const inquiryCount = period => !INQUIRY_STATS ? null : period ? ((INQUIRY_STATS.byMonth || {})[period] || 0) : (INQUIRY_STATS.total || 0);
 let METRICOOL_STATS = null;
 let OFFERS_META = null;
 
@@ -1617,7 +1620,9 @@ function nvKpiPanel(k) {
   const p = nvPeriod(), d = NV_DEFS[k], v = d.get(p), r = nvPct(d,p);
   let b = `<div class="nv-dbig">${v==null?'—':fmt(v)}</div><div style="margin-top:6px">${nvDeltaHtml(r)} <span style="font-size:12px;color:var(--text-3)">${nvEsc(r?r.note:'')}</span></div><p style="margin-top:14px;font-size:13px;color:var(--text-2)">${nvEsc(d.def)}</p><div class="nv-dh4">Month by month</div>${nvMonthBars(d,p)}`;
   if(k==='leads') { const byD = LEAD_STATS?.byMonthDept?.[p] || {}, rows = Object.entries(byD).sort((a,b)=>b[1]-a[1]).slice(0,8), mx = rows.length?rows[0][1]:1;
-    if(rows.length) b += `<div class="nv-dh4">By department</div>` + rows.map(([n,c])=>nvRow(nvEsc(n),c,c/mx*100,deptStyle(n).t,`data-nv-dept="${nvEsc(n)}" role="button" tabindex="0"`)).join(''); }
+    if(rows.length) b += `<div class="nv-dh4">By department</div>` + rows.map(([n,c])=>nvRow(nvEsc(n),c,c/mx*100,deptStyle(n).t,`data-nv-dept="${nvEsc(n)}" role="button" tabindex="0"`)).join('');
+    const q = inquiryCount(p);
+    if(q != null) b += `<div class="nv-dh4">Moderation inquiries</div><div class="nv-dsrc">${fmt(q)} this month, recorded separately and not counted as leads.</div>`; }
   b += `<div class="nv-dh4">Source</div><div class="nv-dsrc">${nvEsc(d.src)}</div>`;
   nvPanel(d.label, `<span class="badge" style="background:var(--bg);color:var(--text-2)">${nvEsc(periodLabel(p))}</span>`, b);
 }
@@ -2777,6 +2782,10 @@ window.renderLeadsDashboard = function() {
     </label>
   </div>`;
 
+  // Moderation inquiries are recorded beside leads and are not counted in them.
+  const inqN = inquiryCount(ldShowAll ? null : period);
+  const inqHtml = inqN == null ? '' : `<div class="ld-kpi-card" style="margin-bottom:16px"><div class="ld-kpi-val">${fmt(inqN)}</div><div class="ld-kpi-label">Moderation Inquiries</div><div class="ld-kpi-sub">${ldShowAll ? 'all time' : scopeLabel} · not counted as leads</div></div>`;
+
   let s, deptData, entityData;
   if(ldShowAll) {
     s = allStats;
@@ -2785,7 +2794,7 @@ window.renderLeadsDashboard = function() {
   } else {
     const m = byMonthAll[period];
     if(!m) {
-      el.innerHTML = navHtml + VIEW_LEADS_LINK + `<div class="empty-state"><div class="empty-state-icon">📈</div>No leads were created in ${scopeLabel}</div>`;
+      el.innerHTML = navHtml + VIEW_LEADS_LINK + inqHtml + `<div class="empty-state"><div class="empty-state-icon">📈</div>No leads were created in ${scopeLabel}</div>`;
       return;
     }
     s = { ...m, campaigns: allStats.campaigns };
@@ -2804,7 +2813,7 @@ window.renderLeadsDashboard = function() {
   const unreachedPct = pctOf(s.unreached, s.total);
   const missedPct = pctOf(s.missed, s.total);
 
-  el.innerHTML = navHtml + VIEW_LEADS_LINK + `
+  el.innerHTML = navHtml + VIEW_LEADS_LINK + inqHtml + `
     <div class="ld-kpi-grid">
       <div class="ld-kpi-card"><div class="ld-kpi-val">${fmt(s.total)}</div><div class="ld-kpi-label">Total Leads</div></div>
       <div class="ld-kpi-card"><div class="ld-kpi-val" style="color:#0D6E44">${reachPct}%</div><div class="ld-kpi-label">Reach Rate</div><div class="ld-kpi-sub">${fmt(s.reached)} reached</div></div>
@@ -3044,6 +3053,7 @@ async function initPortal() {
   watchEntities(data => { ALL_ENTITIES = data; populateEntityFilters(); });
   watchHealthDays(data => { HEALTH_DAYS = data; renderAll(); });
   watchLeadStats(data => { LEAD_STATS = data; renderAll(); });
+  getInquiryStats().then(data => { INQUIRY_STATS = data; renderAll(); }).catch(e => console.warn('inquiry stats:', e.code || e.message));
   watchMetricoolStats(data => { METRICOOL_STATS = data; renderAll(); });
   watchOffersCatalogMeta(data => { OFFERS_META = data; renderAll(); });
   initPortalData();

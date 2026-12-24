@@ -216,6 +216,15 @@ service cloud.firestore {
         request.resource.data.keys().hasOnly(['name','phone','email','source','landingPageId','campaignId','campaign','department','entity','dateCreated','contactStatus','outcome','createdAt','notes'])
       );
     }
+    // ── MODERATION INQUIRIES — names, phones and comments; admin only ──────
+    match /inquiries/{doc} {
+      allow read, write: if isAdmin();
+    }
+    match /config/inquiry_stats {
+      // Public-readable counts by month only, zero PII (same pattern as lead_stats).
+      allow read: if true;
+      allow write: if isAdmin();
+    }
     match /landing_pages/{slug} {
       // Anonymous visitors may fetch exactly one Published page by known
       // slug (landing.html), never list the collection — so Draft titles/

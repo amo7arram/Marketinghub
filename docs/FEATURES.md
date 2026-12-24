@@ -1,8 +1,33 @@
 # Feature Inventory
 
-**Last updated:** August 2026
+**Last updated:** December 2026
 
 The complete, current feature set, organized by which file/role it lives in. This is the single answer to "what does this system actually do" — use it instead of reconstructing the answer from chat history.
+
+---
+
+## Planned — agreed direction, NOT built yet
+
+Nothing in this section exists in the app. Move an entry to its normal place in this file when it ships.
+
+### Revenue attribution (Leads CRM, admin only)
+**Purpose:** monthly, match recorded revenue to leads by phone number and report how much revenue the leads account for.
+
+**Input:** an Excel file. Only four columns are read — **date of visit, speciality, revenue, phone number**; any other column is ignored. The file is processed in the browser and is not uploaded; unmatched phone numbers are not stored.
+
+**Matching rules (defaults):**
+- Attribution window: **90 days** after the lead's Date Created (editable per run). A visit dated before the lead is not counted.
+- Several leads with one phone: the **latest lead before the visit** gets the revenue, so no amount is counted twice.
+- **All leads** count, split into "marked Booked" and "not marked Booked".
+- Re-uploading a month **replaces** that month's figures.
+- After a preview and confirmation, matched leads get their revenue value filled. Contact Status and Outcome are not changed.
+- Negative amounts (refunds) reduce the total. Amounts are reported as they are in the file (VAT treatment to be confirmed).
+
+**Report:** file revenue, attributed revenue and share; matched patients (phones) and visits; breakdown by campaign, source, department, entity, visit speciality and month; booked vs not marked booked; Excel export of the summary.
+
+**Changes needed elsewhere:** campaign ROI currently counts `revenueValue` only for Booked leads; it must count any attributed revenue, in every place that totals it.
+
+**Limit:** with these four columns, new and existing patients cannot be told apart (except visits in the same file dated before the lead). "Attributed" means the phone matched within the window, not proof that the campaign caused the visit.
 
 ---
 
@@ -164,6 +189,13 @@ Plans a month of proactive activities for each entity, acting as that entity's a
 - Bulk delete
 - One-time migration tool for legacy single-field statuses
 - Pagination (50/page)
+- **Arabic digits and day-first timestamps** (every import and phone field): `٠`–`٩` are read as `0`–`9`, and `DD/MM/YYYY HH:MM` is read day first (month first only when the column's values prove it). Before December 2026 a phone typed in Arabic digits imported as empty, so that lead row was skipped; re-running an old import picks those up (duplicates are skipped).
+- **Moderation inquiries** (the **Moderation inquiries** switch at the top of the tab; admin only) - inquiries from the moderation form, recorded like leads and **never assigned to agents**. They are kept apart from leads: lead totals, booking rates, agent queues and campaign cost figures do not include them.
+  - **Import** from a Google Sheet link (remembered in that browser) or an Excel/CSV upload, with preview and an optional "Start from date". Columns are found by their headings (timestamp, name, mobile, contact type, client type, how did you hear, comment; department, entity and campaign are used if such questions are added); the preview names the columns used. Manual only, no automatic sync. A sheet link needs "anyone with the link can view", which lets anyone holding the link read it; upload keeps the sheet private.
+  - **Duplicates:** one phone on one day is one inquiry (its messages are joined, a booking request wins the type). Importing again adds nothing. The same phone on a later day is a new inquiry marked **Repeat**; a phone already in Leads is marked **Already a lead**. A cell with two numbers uses the first (marked `*`, the full text shows on hover); a row with no usable number is kept and flagged.
+  - **Screen:** month navigator and Show All Time; counts (total, inquiries, booking requests, new clients, already a lead, converted) and by source; keyword **topics** from the comments (price, appointment, insurance, offers, doctor, location/hours, results, complaint, jobs), click one to filter; search, type and source filters; WhatsApp, delete, Excel export.
+  - **Convert to lead** - a button on each row (never automatic, booking requests included). Choose department, entity, campaign and agent; the lead is created Untouched, dated the day of the inquiry, with the comment. The inquiry then leaves the list (tick "Show converted" to see it); deleting that lead brings it back. A converted inquiry still counts in the inquiry totals.
+  - **Public dashboard:** Leads & Attribution and the new view's Leads panel show the **count** only, from `config/inquiry_stats`, updated on each import or delete.
 - **"📋 Process Reference"** link to `docs/lead-management-process.html`, the end-to-end lead management process diagram
 
 ### Budget

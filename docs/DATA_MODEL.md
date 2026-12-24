@@ -152,11 +152,47 @@ The CRM core. Each document is **one interaction** — a person engaging with on
 | `sourceHint` | string | Up to 400 chars of the sheet's form/ad/campaign name, kept **only** on `deptPending` leads so the later sweep still has the hint the classifier uses. Contains no contact details. |
 | `email` | string \| null | Optional everywhere, including on `source:"Landing Page"` leads — the landing page form only requires Name and Phone. Also detected/imported by both Excel upload and Google Sheet import as of the shared `detectLeadColumns()` column-detection engine (English/Arabic keyword match, falling back to content-sniffing for "@"-containing values). |
 | `landingPageId` | string \| null | Set only when `source === "Landing Page"` — references the `landing_pages` doc (by slug) that generated this lead. Informational only, no live lookup renders against it the way `initiatives`-linking fields do elsewhere, so a deleted landing page leaves this harmlessly dangling. |
+| `inquiryId` | string | Set only on leads made with **Convert to lead** from a moderation inquiry (document id `inq_{inquiryId}`). |
 | `createdAt`, `updatedAt` | Timestamp | |
 
 **⚠️ Legacy field:** `status` (old flat single-status model: `Lead`/`Open File`/`Booked`/`Closed`). Migrated via `migrateLegacyLeadStatuses()` — should be fully absent on any document that has gone through migration.
 
 **Known limitation:** there is no formal "Contact" entity separate from "Lead interaction." A phone-number lookup at read time simulates contact history; this is not a true relational model and would need a proper `contacts` collection (one per unique person) with `lead_interactions` as child records in any serious rebuild.
+
+---
+
+## `inquiries` — moderation inquiries (never assigned to agents)
+
+Admin-only (names, phones, comments). Imported from the moderation form (`inquiry-import.js`) and loaded by `admin.html` only when the Moderation inquiries view is opened. Document id is deterministic: `{phone}_{YYYY-MM-DD}` (no usable phone: `nophone_{date}_{hash}`; no readable date: `nodate` in place of the date). That id is what makes re-imports harmless; only new or changed documents are written.
+
+| Field | Type | Notes |
+|---|---|---|
+| `name`, `phone` | string | `phone` normalised like `leads.phone`; `""` if unreadable |
+| `phoneRaw` | string | The cell as typed, only when it was not a single clean number |
+| `date`, `time` | string | `YYYY-MM-DD`, `HH:MM:SS` of the first message (sheet timestamp, day first) |
+| `contactType` | string | `Inquiry` / `Booking` (Booking if any message that day was one) |
+| `clientType` | string | `New` / `Other` |
+| `source` | string | Instagram / Facebook / WhatsApp / … |
+| `comment` | string | The day's distinct comments joined with ` • ` |
+| `entries` | array | `{time, comment, contactType}` per sheet row — the duplicate check inside a day |
+| `department`, `entity`, `campaign` | string | Empty unless the form gains those questions |
+| `convertedLeadId`, `convertedAt` | string, Timestamp | Set by **Convert to lead**; the lead is `leads/inq_{inquiryId}` with `inquiryId` |
+| `createdAt`, `updatedAt` | Timestamp | |
+
+Not stored (worked out on screen): repeat, already-a-lead, topics.
+
+`config/inquiry_stats` — `{total, byMonth: {"YYYY-MM": n}, updatedAt}`. Public read, admin write; counts only, no names, phones or comments. Written after an import or delete.
+
+---
+
+## Planned, NOT built: `revenue_attribution`
+
+See `docs/FEATURES.md` → "Planned". Nothing below exists in Firestore yet. It will need its own admin-only rule in `firestore.rules` (pasted into the Console).
+
+### `revenue_attribution/{YYYY-MM}` — one document per uploaded month (visit month)
+Re-uploading replaces it. Holds `windowDays`, totals (file revenue and rows, attributed revenue and rows, matched phones), breakdowns (campaign, source, department, entity, speciality, booked / not booked) and `matches: { leadId: amount }`. No unmatched phone numbers and no other file columns are stored.
+
+`leads` gains `revenueByMonth: { [YYYY-MM]: number }`; `revenueValue` becomes the sum of it when present (a hand-typed value stays where there is no attributed revenue). Only leads whose value actually changes are written, to protect the Firestore quota.
 
 ---
 

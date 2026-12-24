@@ -7,7 +7,7 @@ import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.
 import {
   getFirestore, collection, doc, addDoc, updateDoc, deleteDoc, getDoc, setDoc,
   getDocs, onSnapshot, query, where, Timestamp, runTransaction,
-  limit, waitForPendingWrites, getDocFromServer
+  limit, waitForPendingWrites, getDocFromServer, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {
   getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword
@@ -1187,6 +1187,48 @@ export async function bulkAddLeads(leadsArray, onProgress) {
   return done;
 }
 
+// ── MODERATION INQUIRIES ──────────────────────────────────────────────────
+// Recorded like leads but never assigned to an agent. The document id is
+// deterministic (phone + day, see inquiry-import.js), so importing the same
+// sheet again writes to the same documents instead of creating new ones.
+const INQUIRIES = "inquiries";
+export function watchInquiries(callback, onError) {
+  return onSnapshot(collection(db, INQUIRIES),
+    snap => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
+    err => { console.error('watchInquiries:', err.code, '— add Firestore rules for inquiries'); if(onError) onError(err); });
+}
+// writes = [{ id, data, isNew }] — only documents that actually changed.
+export async function saveInquiries(writes, onProgress) {
+  for (let i = 0; i < writes.length; i += 400) {
+    const batch = writeBatch(db);
+    writes.slice(i, i + 400).forEach(w => batch.set(doc(db, INQUIRIES, w.id),
+      { ...w.data, updatedAt: Timestamp.now(), ...(w.isNew ? { createdAt: Timestamp.now() } : {}) }, { merge: true }));
+    await batch.commit();
+    if (onProgress) onProgress(Math.min(i + 400, writes.length), writes.length);
+  }
+  return writes.length;
+}
+export function deleteInquiry(id) {
+  return deleteDoc(doc(db, INQUIRIES, id));
+}
+// Creates the lead and marks the inquiry as moved, together or not at all. The lead id is derived from
+// the inquiry id, so a double click (or two admins) can't make two leads.
+export function convertInquiryToLead(inquiryId, lead) {
+  const leadId = `inq_${inquiryId}`;
+  const batch = writeBatch(db);
+  batch.set(doc(db, LEADS, leadId), { ...lead, inquiryId, createdAt: Timestamp.now() });
+  batch.set(doc(db, INQUIRIES, inquiryId), { convertedLeadId: leadId, convertedAt: Timestamp.now() }, { merge: true });
+  return batch.commit().then(() => leadId);
+}
+// Public-readable counts only (no names, phones or comments) for index.html.
+export function setInquiryStats(data) {
+  return setDoc(doc(db, "config", "inquiry_stats"), { ...data, updatedAt: Timestamp.now() });
+}
+export async function getInquiryStats() {
+  const snap = await getDoc(doc(db, "config", "inquiry_stats"));
+  return snap.exists() ? snap.data() : null;
+}
+
 // One-time migration: converts legacy flat `status` (Lead/Open File/Booked/
 // Closed) into the new two-field model. Safe to run more than once — only
 // acts on leads that still have an old-style status and no contactStatus yet.
@@ -1217,9 +1259,17 @@ export async function migrateLegacyLeadStatuses() {
 // ⚠️ Duplicated in landing.html (not imported) — that page deliberately
 // avoids the Firebase SDK entirely for load-time reasons (see its own
 // comment block). Mirror any logic change here into that copy too.
+// Phones and dates typed on an Arabic keyboard use ٠-٩ (or ۰-۹). `\D` treats those as
+// "not a digit", so they must be converted first or the whole number is stripped away.
+export function toWesternDigits(raw) {
+  return String(raw ?? '')
+    .replace(/[\u0660-\u0669]/g, c => String(c.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, c => String(c.charCodeAt(0) - 0x06F0));
+}
+
 export function normalizePhone(raw) {
   if (!raw) return '';
-  let digits = String(raw).replace(/\D/g, '');
+  let digits = toWesternDigits(raw).replace(/\D/g, '');
   if (!digits) return '';
   if (digits.startsWith('0')) digits = '966' + digits.slice(1); // local 0-prefixed (05XXXXXXXX)
   else if (digits.length === 9 && digits.startsWith('5')) digits = '966' + digits; // local, no leading 0
