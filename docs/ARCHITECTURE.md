@@ -51,6 +51,11 @@ The Worker only forwards requests whose `Origin` (or, as a fallback, `Referer`) 
 ├── calendar-import.js     Content-calendar import engine (§4.13) — header/column detection, Arabic-aware
 │                          value mapping, dates, campaigns, dedupe, document building, undo. Pure; imported
 │                          by admin.html only. Imports constants from firebase-data.js.
+├── revenue-attribution.js Revenue analysis (Leads CRM → Revenue attribution): turns the hospital visits export
+│                          into monthly totals and matches it to leads by phone. Pure; admin.html only.
+├── revenue-dashboard.js   Draws that report as HTML. No data access.
+├── xlsx-stream.js         Reads very large .xlsx files row by row (DecompressionStream, no library), because
+│                          the visits export is too big to load whole with SheetJS.
 ├── admin.html             Full admin panel — internal marketing team, role="admin" only
 ├── index.html             Public-facing portal — no login required (unless Access Gate is enabled)
 ├── request.html           Minimal request-submission form — role="coordinator" or "admin"

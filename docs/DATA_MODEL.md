@@ -187,20 +187,24 @@ Not stored (worked out on screen): repeat, already-a-lead, topics.
 
 ---
 
-## `revenue_attribution/{YYYY-MM}` — matched revenue, one document per visit month
+## `revenue_attribution/{YYYY-MM}` — revenue analysis, one document per visit month
 
 Admin-only. Written by Leads CRM → Revenue attribution (`revenue-attribution.js`); uploading a month again replaces the document.
 
 | Field | Type | Notes |
 |---|---|---|
-| `month`, `windowDays` | string, number | |
-| `rows`, `rowsNoPhone`, `fileRevenue` | number | Everything in the file for that month |
-| `attributedRevenue`, `attributedRows`, `matchedPhones` | number | The matched part |
-| `speciality` | array | `{name, file, attributed, visits}` from the file's speciality column |
+| `version` | number | `2`. Documents without it were saved by the first version (which summed every line) and are not shown |
+| `month`, `windowDays`, `first`, `last` | string, number | `first`/`last` = first and last visit date in the month |
+| `visits`, `revenue`, `patients`, `newPatients`, `noAmount`, `noPhone` | number | All patients. Revenue is billed, including VAT |
+| `leadRevenue`, `leadVisits`, `leadPatients` | number | The part matched to leads |
+| `inquiryRevenue`, `inquiryPatients` | number | Matched to moderation inquiries only |
+| `dims` | map | `speciality, payer, age, gender, nationality, channel, consult, patient` → `[{name, revenue, visits, lead, patients}]`, small groups folded into "Other" |
 | `matches` | map | `{leadId: amount}` |
+| `matchInfo` | map | `{leadId: [leadMonth, newPatientAmount, householdAmount, isNewPatient 0/1]}` |
+| `seen` | string | 8-character fingerprints of the visit numbers counted, so next month's file does not count them again (about 300 KB) |
 | `updatedAt` | Timestamp | |
 
-No phone numbers, names or other file columns are stored. The matched leads carry the amounts too (`leads.revenueByMonth`).
+No names, patient numbers, phone numbers or diagnoses are stored. The matched leads carry the amounts too (`leads.revenueByMonth`).
 
 ---
 
