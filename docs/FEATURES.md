@@ -36,6 +36,8 @@ The complete, current feature set, organized by which file/role it lives in. Thi
 
 ## Admin Panel (`admin.html`) — `role: admin` only
 
+- **Change password** (top bar) — the signed-in admin sets a new password (8 characters or more) after entering the current one; no email involved. It cannot recover a forgotten password: for that, another signed-in admin adds a new login under Settings → Team, or the account is re-created in Firebase Console.
+
 ### Activities (formerly "Initiatives")
 - Create/edit/delete any activity type: Campaign, Event, SM Content, Paid Media, Print, Website Update, Physician Video
 - **Paid Media** — an ad-spend activity that can run on any combination of Social, Search, Programmatic and App platforms (multi-select chips; Social also lets you pick the network via Channels). Shows its platforms under the type pill in the Activities table, tracks cost/reach/impressions/engagements/leads, and its cost is categorised as "Paid Media" in the Budget tab. An **optional Post Link** (to the ad/post) can be added like on SM Content — never required, even when the activity is Published. Not counted in the public Dashboard's Marketing Output tiles (not an organic deliverable) and **never shown in the public SM Calendar** (which lists only SM Content, Physician Videos and health days) or the Content Library. One side effect of giving it a link: if the Metricool sync matches that link to a synced post, the activity can appear in the Dashboard's classic "Recent Posts" gallery, which shows any activity that has both a link and a synced image.

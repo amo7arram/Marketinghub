@@ -10,7 +10,8 @@ import {
   limit, waitForPendingWrites, getDocFromServer, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {
-  getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword
+  getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword,
+  EmailAuthProvider, reauthenticateWithCredential, updatePassword
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 const firebaseConfig = {
@@ -51,6 +52,14 @@ export function logout() {
 }
 export function watchAuth(callback) {
   return onAuthStateChanged(auth, callback);
+}
+// Changes the signed-in person's own password, with no email involved. Firebase only allows it just after
+// the current password has been proven, so it cannot recover a forgotten one.
+export async function changePassword(currentPassword, newPassword) {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Not signed in');
+  await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, currentPassword));
+  await updatePassword(user, newPassword);
 }
 
 // Looks up this user's role from the 'roles' collection (doc ID = user UID).
