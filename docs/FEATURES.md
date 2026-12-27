@@ -164,6 +164,7 @@ Plans a month of proactive activities for each entity, acting as that entity's a
 - Contact History — opening any lead shows every other lead record sharing that phone number (date, campaign, status, outcome)
 - Revenue Value field per lead, feeding campaign ROI
 - Bulk delete
+- **↩ Undo import** (admin only) - lists the latest 25 batches of leads that arrived together: one Excel/Google Sheet import, one automatic sync run, or (for older imports) leads added within two minutes of each other. Ticked batches are deleted after an Excel copy of them downloads. Leads agents have already worked on (status or outcome changed) are kept unless you untick that box. For a sync run, it offers to switch automatic sync off so the rows are not imported again. It cannot be reversed from the app.
 - One-time migration tool for legacy single-field statuses
 - Pagination (50/page)
 - **Arabic digits and day-first timestamps** (every import and phone field): `٠`–`٩` are read as `0`–`9`, and `DD/MM/YYYY HH:MM` is read day first (month first only when the column's values prove it). Before December 2026 a phone typed in Arabic digits imported as empty, so that lead row was skipped; re-running an old import picks those up (duplicates are skipped).

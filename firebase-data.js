@@ -1186,6 +1186,13 @@ export function updateLead(id, data) {
 export function deleteLead(id) {
   return deleteDoc(doc(db, LEADS, id));
 }
+export async function deleteLeads(ids) {
+  for (let i = 0; i < ids.length; i += 400) {
+    const batch = writeBatch(db);
+    ids.slice(i, i + 400).forEach(id => batch.delete(doc(db, LEADS, id)));
+    await batch.commit();
+  }
+}
 export async function bulkAddLeads(leadsArray, onProgress) {
   let done = 0;
   for(const lead of leadsArray) {

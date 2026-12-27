@@ -592,6 +592,7 @@ tr.row-overdue:hover td{background:#FFD6D6}
             <input type="file" id="excel-file-input" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleExcelUpload(this)">
           </label>
           <button class="btn" onclick="openSheetImportModal()">🔗 Import from Google Sheet</button>
+          <button class="btn" onclick="openUndoImport()" title="Remove the leads that arrived together in one import or sheet sync">↩ Undo import</button>
           <button class="btn" onclick="exportFilteredLeads()" title="Exports every lead matching the current filters, not just the current page">⬇️ Export Filtered</button>
           <button class="btn btn-primary" onclick="openLeadForm()">+ Add Lead</button>
         </div>
@@ -2347,6 +2348,30 @@ tr.row-overdue:hover td{background:#FFD6D6}
   </div>
 </div>
 
+<!-- ── UNDO AN IMPORT ── -->
+<div class="modal-overlay" id="undo-overlay">
+  <div class="modal" style="width:640px">
+    <div class="modal-header">
+      <div class="modal-title">Undo an import</div>
+      <button class="modal-close" onclick="closeUndoImport()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="font-size:11px;color:var(--text-3);margin-bottom:8px">Newest first. Tick the import or sync runs to remove.</div>
+      <div id="undo-list" style="max-height:340px;overflow:auto"></div>
+      <label id="undo-keep-row" style="display:none;gap:8px;align-items:center;font-size:12px;margin-top:12px;cursor:pointer">
+        <input type="checkbox" id="undo-keep" onchange="updateUndoImport()" checked> Keep the <strong id="undo-keep-count">0</strong> that agents have already worked on
+      </label>
+      <label id="undo-sync-row" style="display:none;gap:8px;align-items:flex-start;font-size:12px;margin-top:10px;cursor:pointer">
+        <input type="checkbox" id="undo-sync" checked style="margin-top:2px"> <span>Also switch automatic lead sync off, so these rows are not imported again. Fix the sheet before switching it back on.</span>
+      </label>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeUndoImport()">Cancel</button>
+      <button class="btn btn-danger" id="undo-confirm-btn" onclick="confirmUndoImport()" disabled>Delete</button>
+    </div>
+  </div>
+</div>
+
 <!-- ── CHANGE MY PASSWORD ── -->
 <div class="modal-overlay" id="pw-overlay">
   <form class="modal" style="width:420px" onsubmit="saveNewPassword();return false">
@@ -2483,7 +2508,7 @@ import {
   watchHealthDays, addHealthDay, updateHealthDay, deleteHealthDay, migrateHealthDaysFromInitiatives,
   watchWellspanPackages, addWellspanPackage, updateWellspanPackage, deleteWellspanPackage, WELLSPAN_ITEM_TYPES,
   watchLoyaltyCards, addLoyaltyCard, updateLoyaltyCard, deleteLoyaltyCard, SAMPLE_LOYALTY_CARDS,
-  watchLeads, addLead, updateLead, deleteLead, bulkAddLeads, migrateLegacyLeadStatuses,
+  watchLeads, addLead, updateLead, deleteLead, deleteLeads, bulkAddLeads, migrateLegacyLeadStatuses,
   normalizePhone, toWesternDigits, normalizeAllLeadPhones, fixCorruptedLeadYears, updateLeadEntities,
   watchInquiries, saveInquiries, deleteInquiry, convertInquiryToLead, setInquiryStats,
   watchRevenueAttribution, saveRevenueAttribution, deleteRevenueMonth,
@@ -2503,6 +2528,7 @@ import {
   getSheets, sheetKey, SYNC_MAX_SHEETS, parseCSVRecords,
   formatLeadDate, leadAgeLabel, importStartYmd, isBeforeImportStart, leadDateRange
 } from './lead-sync.js';
+import { findImportBatches, isWorkedOn } from './import-undo.js';
 import { reloadWatch, newReloadRequest } from './reload-watch.js';
 import {
   FIELDS as CAL_FIELDS, detectHeaderRow, detectColumns, buildCalendarRows, buildActivityDoc, buildCampaignDoc,
@@ -2770,7 +2796,7 @@ watchAuth(async user => {
     if(unsubLeads) unsubLeads();
     if(unsubInquiries) unsubInquiries();
     unsubInquiries = null; ALL_INQUIRIES = []; inquiriesReady = false; inqParsed = null; inqPlan = null;
-    closeInquiryImport(); closeConvertInquiry(); closeRevenueImport(); closePasswordForm(); showCrmView('leads'); // no inquiry data may stay behind the login
+    closeInquiryImport(); closeConvertInquiry(); closeRevenueImport(); closePasswordForm(); closeUndoImport(); showCrmView('leads'); // no inquiry data may stay behind the login
     if(unsubRevenue) unsubRevenue();
     unsubRevenue = null; REVENUE_MONTHS = []; revenueReady = false;
     ['rev-dashboard', 'rev-months'].forEach(id => { document.getElementById(id).innerHTML = ''; });
@@ -11164,6 +11190,7 @@ window.confirmImport = async function() {
   // Use each row's matched department from the sheet; only fall back to the
   // selected default for rows where the sheet had no department or no match.
   // Agent assignment (if picked) applies to every imported row the same way.
+  const stamp = importStamp('Excel file');
   const leadsToImport = computeExcelImportRows()
     .filter(r => !r._isDuplicate && !r._beforeStart)
     .map(r => {
@@ -11172,6 +11199,7 @@ window.confirmImport = async function() {
         ...clean,
         department: r.department || fallbackDept,
         ...(agentUid ? { assignedAgentUid: agentUid, assignedAgentName: agentName } : {}),
+        ...stamp,
       };
     });
   if(!leadsToImport.length) { showToast('Nothing to import — every row is already in this campaign or older than the start date', true); return; }
@@ -11443,11 +11471,12 @@ window.fetchAndPreviewSheet = async function() {
 window.confirmSheetImport = async function() {
   if(!pendingSheetImportRows.length) return;
   const fallbackDept = document.getElementById('sheet-import-dept').value;
+  const stamp = importStamp('Google Sheet');
   const leadsToImport = pendingSheetImportRows.map(r=>{
     // Underscore-prefixed fields (_isDuplicate, _classifyText, _aiConfidence) are
     // working data for the preview, never stored. departmentSource ('ai') is.
     const clean = Object.fromEntries(Object.entries(r).filter(([k]) => !k.startsWith('_')));
-    return { ...clean, department: r.department || fallbackDept };
+    return { ...clean, department: r.department || fallbackDept, ...stamp };
   });
   const btn = document.getElementById('confirm-sheet-import-btn');
   const progress = document.getElementById('sheet-import-progress');
@@ -11465,6 +11494,70 @@ window.confirmSheetImport = async function() {
     btn.disabled = false;
   }
 }
+
+// ── UNDO AN IMPORT ──────────────────────────────────────────────────────
+// Lists the leads that arrived together (import-undo.js) and deletes the chosen batches, after
+// downloading a copy of them.
+function importStamp(from) {
+  return { importId: Date.now().toString(36), importedFrom: from, importedBy: currentAdminEmail };
+}
+let undoBatches = [];
+window.openUndoImport = function() {
+  undoBatches = findImportBatches(ALL_LEADS).slice(0, 25);
+  const when = ms => new Date(ms).toLocaleString('en-GB', { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
+  document.getElementById('undo-list').innerHTML = undoBatches.length ? undoBatches.map((b, i) => `
+    <label style="display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--border);cursor:pointer">
+      <input type="checkbox" class="undo-cb" value="${i}" onchange="updateUndoImport()" style="margin-top:2px">
+      <span style="flex:1;font-size:12px;line-height:1.6">
+        <strong>${esc(when(b.at))}</strong> · ${esc(b.kind)}${b.by ? ` by ${esc(b.by)}` : ''} · <strong>${b.leads.length} lead${b.leads.length === 1 ? '' : 's'}</strong>
+        <span style="display:block;color:var(--text-3);font-size:11px" dir="auto">${esc([b.from && `dated ${formatLeadDate(b.from)}${b.to !== b.from ? ' to ' + formatLeadDate(b.to) : ''}`,
+          b.campaigns.slice(0, 2).join(', '), b.sources.slice(0, 3).join(', '), b.worked ? `${b.worked} already worked on` : ''].filter(Boolean).join(' · '))}</span>
+      </span>
+    </label>`).join('') : '<div class="empty">No imports found</div>';
+  document.getElementById('undo-keep').checked = true;
+  document.getElementById('undo-overlay').classList.add('open');
+  updateUndoImport();
+};
+window.closeUndoImport = function() {
+  document.getElementById('undo-overlay').classList.remove('open');
+  document.getElementById('undo-list').innerHTML = '';
+  undoBatches = [];
+};
+function undoSelection() {
+  const chosen = [...document.querySelectorAll('.undo-cb:checked')].map(cb => undoBatches[+cb.value]);
+  const all = chosen.flatMap(b => b.leads);
+  const keep = document.getElementById('undo-keep').checked;
+  return { chosen, leads: keep ? all.filter(l => !isWorkedOn(l)) : all, worked: all.filter(isWorkedOn).length };
+}
+window.updateUndoImport = function() {
+  const { chosen, leads, worked } = undoSelection();
+  document.getElementById('undo-keep-row').style.display = worked ? 'flex' : 'none';
+  document.getElementById('undo-keep-count').textContent = worked;
+  // deleted rows of an automatic sync can be imported again while the sync is running
+  const syncRisk = chosen.some(b => b.auto) && !!LEAD_AUTOMATION?.enabled;
+  document.getElementById('undo-sync-row').style.display = syncRisk ? 'flex' : 'none';
+  const btn = document.getElementById('undo-confirm-btn');
+  btn.disabled = !leads.length;
+  btn.textContent = leads.length ? `Delete ${leads.length} lead${leads.length === 1 ? '' : 's'}` : 'Delete';
+};
+window.confirmUndoImport = async function() {
+  const { chosen, leads } = undoSelection();
+  if(!leads.length) return;
+  const stopSync = chosen.some(b => b.auto) && !!LEAD_AUTOMATION?.enabled && document.getElementById('undo-sync').checked;
+  if(!confirm(`Delete ${leads.length} lead(s)? This cannot be undone. An Excel copy of them downloads first.${stopSync ? '\n\nAutomatic lead sync will be switched off.' : ''}`)) return;
+  const btn = document.getElementById('undo-confirm-btn');
+  btn.disabled = true; btn.textContent = 'Deleting...';
+  try {
+    if(stopSync) await saveLeadAutomation({ enabled: false }, myMemberName() || currentAdminEmail);
+    exportLeadsToExcel(leads, 'deleted-leads');
+    await deleteLeads(leads.map(l => l.id));
+    closeUndoImport();
+    showToast(`✓ Deleted ${leads.length} lead${leads.length === 1 ? '' : 's'}${stopSync ? ' — automatic sync is now off' : ''}`, false, 6000);
+  } catch(e) {
+    showToast('Delete failed: ' + e.message, true);
+    updateUndoImport();
+  }
+};
 
 // ── PUBLIC LEAD STATS AGGREGATION ────────────────────────────────────────
 // Computes an anonymized, aggregate-only snapshot of the leads funnel and
