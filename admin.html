@@ -10227,21 +10227,22 @@ function refreshLeadsMonthNav() {
   document.getElementById('leads-show-all').checked = leadsShowAll;
   const dl = document.getElementById('leads-month-dl');
   if(dl) {
-    const n = leadsShowAll ? 0 : ALL_LEADS.filter(l => (l.dateCreated||'').startsWith(period)).length;
-    dl.disabled = leadsShowAll;
-    dl.textContent = leadsShowAll ? '⬇️ Download month' : `⬇️ Download ${new Date(y, m-1, 1).toLocaleDateString('en-US', {month:'short', year:'numeric'})} (${n})`;
-    dl.title = leadsShowAll ? 'Switch off "Show All Time" and pick a month to download it' : 'Excel file with every lead of this month — Date, Name, Phone, Department, Comment (ignores the filters below)';
+    const n = leadsShowAll ? ALL_LEADS.length : ALL_LEADS.filter(l => (l.dateCreated||'').startsWith(period)).length;
+    dl.textContent = leadsShowAll ? `⬇️ Download all (${n})` : `⬇️ Download ${new Date(y, m-1, 1).toLocaleDateString('en-US', {month:'short', year:'numeric'})} (${n})`;
+    dl.title = leadsShowAll
+      ? 'Excel file with every lead — Date, Name, Phone, Department, Comment, Source, Entity, Campaign, Status, Outcome (ignores the filters below)'
+      : 'Excel file with every lead of this month — Date, Name, Phone, Department, Comment (ignores the filters below)';
   }
 }
 
-// One month's full lead list for sharing: every lead whose Date Created is in the month shown in the
-// navigator (all departments, statuses and agents — the filters below do not apply), oldest first.
+// The full lead list for sharing: every lead whose Date Created is in the month shown in the navigator,
+// or every lead when "Show All Time" is on (all departments, statuses and agents — the filters below do
+// not apply), oldest first. The all-time file also says where each lead came from and how it ended.
 window.exportLeadsMonth = function() {
-  if(leadsShowAll) { showToast('Switch off "Show All Time" and pick a month first', true); return; }
-  const period = currentLeadsPeriod();
-  const leads = ALL_LEADS.filter(l => (l.dateCreated||'').startsWith(period))
+  const period = leadsShowAll ? 'all' : currentLeadsPeriod();
+  const leads = ALL_LEADS.filter(l => leadsShowAll || (l.dateCreated||'').startsWith(period))
     .sort((a, b) => (a.dateCreated||'').localeCompare(b.dateCreated||'') || (a.createdAt?.toMillis?.()||0) - (b.createdAt?.toMillis?.()||0));
-  if(!leads.length) { showToast('No leads in this month', true); return; }
+  if(!leads.length) { showToast(leadsShowAll ? 'No leads to download' : 'No leads in this month', true); return; }
   const rows = leads.map(l => ({
     Date: l.dateCreated || '',
     Name: l.name || '',
@@ -10249,13 +10250,17 @@ window.exportLeadsMonth = function() {
     Department: l.department || '',
     // the lead's own comment; leads from before that field existed fall back to their old notes, as the table does
     Comment: (l.comment !== undefined ? l.comment : l.notes) || '',
+    ...(leadsShowAll ? {
+      Source: l.source || '', Entity: l.entity || '', Campaign: campaignTitleFor(l.campaignId) || l.campaign || '',
+      Status: l.contactStatus || 'Untouched', Outcome: l.outcome || 'Pending',
+    } : {}),
   }));
-  const ws = XLSX.utils.json_to_sheet(rows, { header: ['Date', 'Name', 'Phone', 'Department', 'Comment'] });
-  ws['!cols'] = [{ wch: 12 }, { wch: 28 }, { wch: 16 }, { wch: 26 }, { wch: 70 }];
+  const ws = XLSX.utils.json_to_sheet(rows);
+  ws['!cols'] = [{ wch: 12 }, { wch: 28 }, { wch: 16 }, { wch: 26 }, { wch: 70 }, { wch: 14 }, { wch: 10 }, { wch: 34 }, { wch: 12 }, { wch: 22 }];
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, period);
+  XLSX.utils.book_append_sheet(wb, ws, period === 'all' ? 'All leads' : period);
   XLSX.writeFile(wb, `leads-${period}.xlsx`);
-  showToast(`✓ Downloaded ${leads.length} lead${leads.length === 1 ? '' : 's'} for ${document.getElementById('leads-month-label').textContent}`);
+  showToast(`✓ Downloaded ${leads.length} lead${leads.length === 1 ? '' : 's'}${leadsShowAll ? '' : ' for ' + document.getElementById('leads-month-label').textContent}`);
 }
 function rerenderLeadsForScope() {
   currentLeadsPage = 1;
