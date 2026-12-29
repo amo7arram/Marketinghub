@@ -592,6 +592,7 @@ tr.row-overdue:hover td{background:#FFD6D6}
             <input type="file" id="excel-file-input" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleExcelUpload(this)">
           </label>
           <button class="btn" onclick="openSheetImportModal()">🔗 Import from Google Sheet</button>
+          <button class="btn" onclick="openClassifyLeads()" title="Suggest a department for the leads still under General / Brand">🏷 Classify departments</button>
           <button class="btn" onclick="openUndoImport()" title="Remove the leads that arrived together in one import or sheet sync">↩ Undo import</button>
           <button class="btn" onclick="exportFilteredLeads()" title="Exports every lead matching the current filters, not just the current page">⬇️ Export Filtered</button>
           <button class="btn btn-primary" onclick="openLeadForm()">+ Add Lead</button>
@@ -2372,6 +2373,28 @@ tr.row-overdue:hover td{background:#FFD6D6}
   </div>
 </div>
 
+<!-- ── CLASSIFY GENERAL / BRAND LEADS ── -->
+<div class="modal-overlay" id="classify-overlay">
+  <div class="modal" style="width:720px">
+    <div class="modal-header">
+      <div class="modal-title">Classify departments</div>
+      <button class="modal-close" onclick="closeClassifyLeads()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="font-size:11px;color:var(--text-3);margin-bottom:6px;line-height:1.6">
+        Check each suggestion before applying. To read offer names the app did not save, choose the sheet the leads came from (optional; it is read on this computer and not uploaded).
+      </div>
+      <input type="file" id="classify-file" accept=".xlsx,.xls,.csv" onchange="readClassifySheet(this)" style="font-size:12px;margin-bottom:8px">
+      <div id="classify-status" style="font-size:12px;font-weight:700;margin-bottom:6px"></div>
+      <div id="classify-list" style="max-height:360px;overflow:auto"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeClassifyLeads()">Cancel</button>
+      <button class="btn btn-primary" id="classify-confirm-btn" onclick="confirmClassifyLeads()" disabled>Apply</button>
+    </div>
+  </div>
+</div>
+
 <!-- ── CHANGE MY PASSWORD ── -->
 <div class="modal-overlay" id="pw-overlay">
   <form class="modal" style="width:420px" onsubmit="saveNewPassword();return false">
@@ -2508,7 +2531,7 @@ import {
   watchHealthDays, addHealthDay, updateHealthDay, deleteHealthDay, migrateHealthDaysFromInitiatives,
   watchWellspanPackages, addWellspanPackage, updateWellspanPackage, deleteWellspanPackage, WELLSPAN_ITEM_TYPES,
   watchLoyaltyCards, addLoyaltyCard, updateLoyaltyCard, deleteLoyaltyCard, SAMPLE_LOYALTY_CARDS,
-  watchLeads, addLead, updateLead, deleteLead, deleteLeads, bulkAddLeads, migrateLegacyLeadStatuses,
+  watchLeads, addLead, updateLead, deleteLead, deleteLeads, updateLeadsInBatches, bulkAddLeads, migrateLegacyLeadStatuses,
   normalizePhone, toWesternDigits, normalizeAllLeadPhones, fixCorruptedLeadYears, updateLeadEntities,
   watchInquiries, saveInquiries, deleteInquiry, convertInquiryToLead, setInquiryStats,
   watchRevenueAttribution, saveRevenueAttribution, deleteRevenueMonth,
@@ -2529,6 +2552,7 @@ import {
   formatLeadDate, leadAgeLabel, importStartYmd, isBeforeImportStart, leadDateRange
 } from './lead-sync.js';
 import { findImportBatches, isWorkedOn } from './import-undo.js';
+import { suggestDepartments, offersByPhone } from './classify-departments.js';
 import { reloadWatch, newReloadRequest } from './reload-watch.js';
 import {
   FIELDS as CAL_FIELDS, detectHeaderRow, detectColumns, buildCalendarRows, buildActivityDoc, buildCampaignDoc,
@@ -2796,7 +2820,7 @@ watchAuth(async user => {
     if(unsubLeads) unsubLeads();
     if(unsubInquiries) unsubInquiries();
     unsubInquiries = null; ALL_INQUIRIES = []; inquiriesReady = false; inqParsed = null; inqPlan = null;
-    closeInquiryImport(); closeConvertInquiry(); closeRevenueImport(); closePasswordForm(); closeUndoImport(); showCrmView('leads'); // no inquiry data may stay behind the login
+    closeInquiryImport(); closeConvertInquiry(); closeRevenueImport(); closePasswordForm(); closeUndoImport(); closeClassifyLeads(); showCrmView('leads'); // no inquiry data may stay behind the login
     if(unsubRevenue) unsubRevenue();
     unsubRevenue = null; REVENUE_MONTHS = []; revenueReady = false;
     ['rev-dashboard', 'rev-months'].forEach(id => { document.getElementById(id).innerHTML = ''; });
@@ -11556,6 +11580,77 @@ window.confirmUndoImport = async function() {
   } catch(e) {
     showToast('Delete failed: ' + e.message, true);
     updateUndoImport();
+  }
+};
+
+// ── CLASSIFY GENERAL / BRAND LEADS ──────────────────────────────────────
+// classify-departments.js suggests a department per offer; nothing is written until "Apply".
+let classifyGroups = [], classifyOffers = new Map();
+window.openClassifyLeads = function() {
+  classifyOffers = new Map();
+  document.getElementById('classify-file').value = '';
+  document.getElementById('classify-overlay').classList.add('open');
+  renderClassifyGroups();
+};
+window.closeClassifyLeads = function() {
+  document.getElementById('classify-overlay').classList.remove('open');
+  document.getElementById('classify-list').innerHTML = '';
+  classifyGroups = []; classifyOffers = new Map();
+};
+function renderClassifyGroups() {
+  classifyGroups = suggestDepartments(ALL_LEADS, classifyOffers);
+  const options = chosen => ['', ...DEPARTMENTS.filter(d => d !== 'General / Brand')]
+    .map(d => `<option value="${esc(d)}"${d === chosen ? ' selected' : ''}>${esc(d || 'Leave as General / Brand')}</option>`).join('');
+  document.getElementById('classify-list').innerHTML = classifyGroups.length ? `
+    <table style="width:100%;border-collapse:collapse;font-size:12px">
+      <thead><tr style="text-align:left;color:var(--text-3);font-size:11px"><th style="padding:5px 6px">Offer on the lead</th><th style="padding:5px 6px;text-align:right">Leads</th><th style="padding:5px 6px">Move to</th></tr></thead>
+      <tbody>${classifyGroups.map((g, i) => `<tr style="border-top:1px solid var(--border)">
+        <td style="padding:5px 6px" dir="auto">${g.offer ? esc(g.offer) : `<span style="color:var(--text-3)">${g.dept ? 'No offer name: read from the comment or notes' : 'No offer name, nothing to go on'}</span>`}</td>
+        <td style="padding:5px 6px;text-align:right;font-weight:700">${g.ids.length}</td>
+        <td style="padding:5px 6px"><select class="classify-sel" data-i="${i}" onchange="updateClassifyCount()" style="width:100%" ${g.offer || g.dept ? '' : 'disabled'}>${options(g.dept)}</select></td>
+      </tr>`).join('')}</tbody>
+    </table>` : '<div class="empty">No leads are under General / Brand</div>';
+  updateClassifyCount();
+}
+function classifyChanges() {
+  return [...document.querySelectorAll('.classify-sel')].flatMap(sel => {
+    const g = classifyGroups[+sel.dataset.i], department = sel.value;
+    // only an unchanged suggestion keeps the 🔎 "found from keywords" mark
+    return department ? g.ids.map(id => ({ id, data: { department, departmentSource: department === g.dept ? 'keyword' : null } })) : [];
+  });
+}
+window.updateClassifyCount = function() {
+  const n = classifyChanges().length;
+  const total = classifyGroups.reduce((s, g) => s + g.ids.length, 0);
+  document.getElementById('classify-status').textContent = `${total} leads under General / Brand · ${n} will move`;
+  const btn = document.getElementById('classify-confirm-btn');
+  btn.disabled = !n;
+  btn.textContent = n ? `Apply to ${n} lead${n === 1 ? '' : 's'}` : 'Apply';
+};
+window.readClassifySheet = async function(input) {
+  const file = input.files[0];
+  if(!file) return;
+  try {
+    const wb = XLSX.read(await file.arrayBuffer());
+    classifyOffers = offersByPhone(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' }));   // raw values: formatted phone numbers can come out as 9.66E+11
+    if(!classifyOffers.size) showToast('No phone and offer name columns found in that file', true);
+    renderClassifyGroups();
+  } catch(e) {
+    showToast('Could not read the file: ' + e.message, true);
+  }
+};
+window.confirmClassifyLeads = async function() {
+  const changes = classifyChanges();
+  if(!changes.length || !confirm(`Move ${changes.length} lead(s) out of General / Brand?`)) return;
+  const btn = document.getElementById('classify-confirm-btn');
+  btn.disabled = true;
+  try {
+    await updateLeadsInBatches(changes, (done, total) => { btn.textContent = `Saving ${done} / ${total}`; });
+    closeClassifyLeads();
+    showToast(`✓ ${changes.length} lead${changes.length === 1 ? '' : 's'} classified`, false, 6000);
+  } catch(e) {
+    showToast('Saving failed: ' + e.message, true);
+    updateClassifyCount();
   }
 };
 

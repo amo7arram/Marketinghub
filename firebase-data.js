@@ -1193,6 +1193,15 @@ export async function deleteLeads(ids) {
     await batch.commit();
   }
 }
+// changes = [{ id, data }]. No updatedAt stamp: a bulk re-filing is not someone working on the lead.
+export async function updateLeadsInBatches(changes, onProgress) {
+  for (let i = 0; i < changes.length; i += 400) {
+    const batch = writeBatch(db);
+    changes.slice(i, i + 400).forEach(c => batch.update(doc(db, LEADS, c.id), c.data));
+    await batch.commit();
+    if (onProgress) onProgress(Math.min(i + 400, changes.length), changes.length);
+  }
+}
 export async function bulkAddLeads(leadsArray, onProgress) {
   let done = 0;
   for(const lead of leadsArray) {

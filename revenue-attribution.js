@@ -18,7 +18,7 @@ import { normalizePhone, toWesternDigits } from './firebase-data.js';
 import { findColByKeywords, parseExcelDate, detectDateOrder } from './lead-sync.js';
 
 export const DEFAULT_WINDOW_DAYS = 90;
-export const DOC_VERSION = 2; // documents saved by the first version summed every line — see isCurrent
+export const DOC_VERSION = 3; // 1 summed every line; 2 read department and new-patient from the wrong columns
 export const isCurrent = doc => doc.version === DOC_VERSION;
 const JUNK_PATIENTS = 10;
 
@@ -35,7 +35,7 @@ const KEYWORDS = {
   phone:      ['phone', 'mobile', 'جوال', 'هاتف', 'موبايل', 'contact', 'tel'],
   date:       ['arrivaldate', 'arrival date', 'visit date', 'date of visit', 'visit_date', 'تاريخ الزيارة', 'appointmentdate', 'appointment date', 'date', 'تاريخ'],
   date2:      ['appointmentdate', 'appointment date'],
-  speciality: ['special', 'تخصص', 'department', 'القسم', 'clinic', 'العيادة', 'service'],
+  speciality: ['speciality', 'specialty', 'special', 'تخصص','department', 'القسم', 'clinic', 'العيادة', 'service'],
   amount:     ['revenue', 'ايراد', 'إيراد', 'الإيراد', 'الايراد', 'amount', 'مبلغ', 'net', 'value', 'total', 'القيمة', 'sar'],
   payer:      ['payordesc', 'payerdesc', 'payor', 'payer', 'insurance', 'sponsor', 'التأمين'],
   gender:     ['gender', 'sex', 'الجنس'],
@@ -59,8 +59,10 @@ function matchColumns(headers) {
   const used = new Set();
   const out = {};
   for (const key of Object.keys(KEYWORDS)) {
-    // short words such as "urn" or "net" must be the whole header, or they match inside other words
-    const exact = headers.find(h => !used.has(h) && KEYWORDS[key].includes(h.toLowerCase()));
+    // short words such as "urn" or "net" must be the whole header, or they match inside other words.
+    // Keyword order is the priority: the export has both "speciality" and "service" (the consultation type),
+    // and both "newpatient" and the "new or existing for IMC" column.
+    const exact = KEYWORDS[key].map(k => headers.find(h => !used.has(h) && h.toLowerCase() === k)).find(Boolean);
     const h = exact || findColByKeywords(headers, KEYWORDS[key].filter(k => !['urn', 'mrn', 'sex', 'dob'].includes(k)), used);
     if (h) used.add(h);
     out[key] = h ? headers.indexOf(h) : -1;

@@ -55,6 +55,7 @@ The Worker only forwards requests whose `Origin` (or, as a fallback, `Referer`) 
 │                          into monthly totals and matches it to leads by phone. Pure; admin.html only.
 ├── revenue-dashboard.js   Draws that report as HTML. No data access.
 ├── import-undo.js         Groups leads into the batches they were imported in, for "Undo import". No data access.
+├── classify-departments.js Suggests departments for General / Brand leads from their offer and comment. No data access.
 ├── xlsx-stream.js         Reads very large .xlsx files row by row (DecompressionStream, no library), because
 │                          the visits export is too big to load whole with SheetJS.
 ├── admin.html             Full admin panel — internal marketing team, role="admin" only

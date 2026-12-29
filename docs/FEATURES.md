@@ -164,6 +164,7 @@ Plans a month of proactive activities for each entity, acting as that entity's a
 - Contact History — opening any lead shows every other lead record sharing that phone number (date, campaign, status, outcome)
 - Revenue Value field per lead, feeding campaign ROI
 - Bulk delete
+- **Classify departments** (admin only) - suggests a department for every lead still under General / Brand, from the offer on the lead (its ad name, or the offer a chosen source sheet lists for that phone number), then from the comment, notes and campaign. Suggestions are grouped by offer; the admin can change or skip each group before applying. Unchanged suggestions are marked as found from keywords.
 - **↩ Undo import** (admin only) - lists the latest 25 batches of leads that arrived together: one Excel/Google Sheet import, one automatic sync run, or (for older imports) leads added within two minutes of each other. Ticked batches are deleted after an Excel copy of them downloads. Leads agents have already worked on (status or outcome changed) are kept unless you untick that box. For a sync run, it offers to switch automatic sync off so the rows are not imported again. It cannot be reversed from the app.
 - One-time migration tool for legacy single-field statuses
 - Pagination (50/page)

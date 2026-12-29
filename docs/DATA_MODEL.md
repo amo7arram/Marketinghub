@@ -194,7 +194,7 @@ Admin-only. Written by Leads CRM → Revenue attribution (`revenue-attribution.j
 
 | Field | Type | Notes |
 |---|---|---|
-| `version` | number | `2`. Documents without it were saved by the first version (which summed every line) and are not shown |
+| `version` | number | `3`. Older documents (summed every line, or read department and new-patient from the wrong columns) are not shown; upload that month again |
 | `month`, `windowDays`, `first`, `last` | string, number | `first`/`last` = first and last visit date in the month |
 | `visits`, `revenue`, `patients`, `newPatients`, `noAmount`, `noPhone` | number | All patients. Revenue is billed, including VAT |
 | `leadRevenue`, `leadVisits`, `leadPatients` | number | The part matched to leads |
