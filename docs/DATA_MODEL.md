@@ -498,8 +498,8 @@ Several unrelated pieces of app-wide configuration are stored as individual docu
 
 | Document ID | Contents |
 |---|---|
-| `budget` | Annual marketing budget figure |
-| `bd_targets` | Business Development KPI targets |
+| `budget` | Annual marketing budget figure (`annualBudget`, `year`). Spend is counted per calendar year, so the Budget tab treats a figure saved for an earlier year as not set |
+| `bd_targets` | Business Development KPI targets, for the one calendar year in `year` (set to the current year on save). The public progress section and the monthly report show no targets for any other year, so save a new year's targets on or after 1 January |
 | `brand_voice` | AI content generation brand voice settings (tone, hashtags, banned words, CTAs) |
 | `ai_settings` | Anthropic API key (⚠️ stored here, visible client-side — see `ARCHITECTURE.md` §4) |
 | `access_gate` | Public portal password gate settings |

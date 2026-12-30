@@ -470,7 +470,7 @@ window.submitLead = async function() {
       campaign: PAGE.campaignTitle || '',
       department: PAGE.department || '',
       entity: PAGE.entity || '',
-      dateCreated: new Date().toISOString().slice(0,10),
+      dateCreated: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Riyadh' }), // YYYY-MM-DD, not the UTC date
       contactStatus: 'Untouched',
       outcome: 'Pending',
       notes: comment,

@@ -422,11 +422,12 @@ tr.row-overdue:hover td{background:#FFD6D6}
 
     <!-- BUSINESS DEVELOPMENT PAGE -->
     <div class="page" id="page-bd">
-      <!-- 2026 KPI Targets -->
+      <!-- Annual KPI Targets -->
       <div class="budget-header" style="margin-bottom:20px">
         <div style="font-family:'Syne',sans-serif;font-size:14px;font-weight:800;color:var(--text);margin-bottom:14px">
-          2026 BD Targets & KPIs
+          <span id="bdt-title">BD Targets & KPIs</span>
           <span style="font-size:11px;font-weight:400;color:var(--text-3);margin-left:8px">Set your annual targets — progress is shown on the public BD page</span>
+          <div id="bdt-year-note" style="display:none;font-size:11px;font-weight:600;color:var(--orange);margin-top:6px"></div>
         </div>
         <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px">
           <div>
@@ -3528,7 +3529,8 @@ function currentActivitiesPeriod() {
   const d = new Date();
   d.setDate(1); // avoid month-length overflow (e.g. Jan 31 + 1 month skipping to Mar)
   d.setMonth(d.getMonth() + activitiesMonthOffset);
-  return d.toISOString().slice(0,7); // YYYY-MM
+  // Local components, not toISOString() — that converts to UTC and shows last month between 00:00 and 03:00 in Riyadh.
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
 }
 function activitiesPeriodLabel(period) {
   const [y,m] = period.split('-').map(Number);
@@ -4149,8 +4151,12 @@ const MONTH_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct'
 
 async function initBudgetTab() {
   const cfg = await getAnnualBudget();
-  ANNUAL_BUDGET = cfg.annualBudget || 0;
-  document.getElementById('annual-budget-input').value = ANNUAL_BUDGET || '';
+  // Spending is counted per calendar year, so a budget saved for an earlier year must not be measured against it.
+  const old = cfg.year && cfg.year < new Date().getFullYear();
+  ANNUAL_BUDGET = old ? 0 : (cfg.annualBudget || 0);
+  const input = document.getElementById('annual-budget-input');
+  input.value = ANNUAL_BUDGET || '';
+  if(old) input.placeholder = `New year — ${cfg.year} was ${(cfg.annualBudget||0).toLocaleString()}`;
   renderBudgetTab();
 }
 
@@ -7530,6 +7536,10 @@ async function assembleAiReportData(brief) {
   const priorMonth  = airPriorMonth(reportMonth);
   const [reportYear] = reportMonth.split('-');
   const departments = brief.departments.length ? brief.departments : airAutoActiveDepartments(reportMonth);
+  // Targets are saved for one year; a report for another year shows none rather than the wrong ones.
+  const targetsMatch = !BD_TARGETS.year || String(BD_TARGETS.year) === reportYear;
+  const targets = targetsMatch ? BD_TARGETS : {};
+  if(!targetsMatch) dataGaps.push(`Targets on file are for ${BD_TARGETS.year}, so none are shown for ${reportYear}`);
 
   const departmentData = departments.map(dept => {
     const initiatives = ALL_INITIATIVES.filter(i => i.department===dept && (i.startDate||'').startsWith(reportMonth));
@@ -7566,22 +7576,22 @@ async function assembleAiReportData(brief) {
     { metric:'Views', thisMonth: mv('instagram_reel_views',reportMonth)+mv('tiktok_video_views',reportMonth),
       lastMonth: mv('instagram_reel_views',priorMonth)+mv('tiktok_video_views',priorMonth),
       ytd: airYtdMetricoolSum('instagram_reel_views',reportMonth)+airYtdMetricoolSum('tiktok_video_views',reportMonth),
-      target: BD_TARGETS.views||0 },
+      target: targets.views||0 },
     { metric:'Impressions / Reach', thisMonth: mv('instagram_reach',reportMonth)+mv('linkedin_impressions',reportMonth),
       lastMonth: mv('instagram_reach',priorMonth)+mv('linkedin_impressions',priorMonth),
       ytd: airYtdMetricoolSum('instagram_reach',reportMonth)+airYtdMetricoolSum('linkedin_impressions',reportMonth),
-      target: BD_TARGETS.impressions||0 },
+      target: targets.impressions||0 },
     { metric:'Engagements', thisMonth: mv('instagram_likes',reportMonth)+mv('instagram_comments',reportMonth),
       lastMonth: mv('instagram_likes',priorMonth)+mv('instagram_comments',priorMonth),
       ytd: airYtdMetricoolSum('instagram_likes',reportMonth)+airYtdMetricoolSum('instagram_comments',reportMonth),
-      target: BD_TARGETS.engagements||0 },
+      target: targets.engagements||0 },
     { metric:'Website Visitors', thisMonth: websiteVisitsFor(reportMonth), lastMonth: websiteVisitsFor(priorMonth),
-      ytd: ytdWebsiteVisitors, target: BD_TARGETS.websiteVisitors||0 },
+      ytd: ytdWebsiteVisitors, target: targets.websiteVisitors||0 },
     { metric:'Leads Generated', thisMonth: overallLeadsThis.length, lastMonth: overallLeadsLast.length,
-      ytd: ytdLeadsAll.length, target: BD_TARGETS.leadsGenerated||0 },
+      ytd: ytdLeadsAll.length, target: targets.leadsGenerated||0 },
     { metric:'Bookings', thisMonth: overallLeadsThis.filter(l=>l.outcome==='Booked').length,
       lastMonth: overallLeadsLast.filter(l=>l.outcome==='Booked').length,
-      ytd: ytdLeadsAll.filter(l=>l.outcome==='Booked').length, target: BD_TARGETS.estimatedBookings||0 },
+      ytd: ytdLeadsAll.filter(l=>l.outcome==='Booked').length, target: targets.estimatedBookings||0 },
   ];
 
   // Spend — ALL_EXPENSES has no department field (only initiative-linked
@@ -10058,10 +10068,16 @@ function loadBdTargetsForm() {
     const el = document.getElementById('bdt-'+f);
     if(el) el.value = BD_TARGETS[keys[i]] || '';
   });
+  const year = new Date().getFullYear();
+  document.getElementById('bdt-title').textContent = `${year} BD Targets & KPIs`;
+  const note = document.getElementById('bdt-year-note');
+  const old = BD_TARGETS.year && BD_TARGETS.year !== year;
+  note.textContent = old ? `These are the ${BD_TARGETS.year} figures. Change them and press Save Targets to set them for ${year}.` : '';
+  note.style.display = old ? 'block' : 'none';
 }
 window.saveBdTargets = async function() {
   const data = {
-    year:               2026,
+    year:               new Date().getFullYear(),
     views:              parseFloat(document.getElementById('bdt-views').value)||0,
     impressions:        parseFloat(document.getElementById('bdt-impressions').value)||0,
     engagements:        parseFloat(document.getElementById('bdt-engagements').value)||0,
@@ -10896,7 +10912,7 @@ window.openLeadForm = function(lead=null) {
   toggleLeadOutcomeField();
   document.getElementById('lead-source').value         = lead?.source||'';
   document.getElementById('lead-campaign').value       = lead?.campaignId||'';
-  document.getElementById('lead-date').value           = lead?.dateCreated||new Date().toISOString().split('T')[0];
+  document.getElementById('lead-date').value           = lead?.dateCreated||new Date().toLocaleDateString('en-CA'); // local YYYY-MM-DD
   document.getElementById('lead-revenue').value        = lead?.revenueValue ?? '';
   // amounts matched from the revenue files are not edited by hand
   document.getElementById('lead-revenue').readOnly     = isAttributed(lead);

@@ -908,7 +908,7 @@ body.present .nv-cell .val,body.present .nv-step .v{font-size:38px}
       <div class="page" id="page-bd">
         <!-- KPI Progress -->
         <div class="card" style="margin-bottom:24px" id="bd-kpi-section">
-          <div class="card-header"><div class="card-title">2026 Performance Progress</div><span style="font-size:11px;color:var(--text-3)">YTD actuals vs annual targets</span></div>
+          <div class="card-header"><div class="card-title" id="bd-kpi-title">Performance Progress</div><span style="font-size:11px;color:var(--text-3)">YTD actuals vs annual targets</span></div>
           <div id="bd-kpi-progress"><div style="font-size:12px;color:var(--text-3);padding:8px 0">Set targets in the admin Business Development tab to see progress here</div></div>
         </div>
         <div class="cal-controls" style="margin-bottom:20px">
@@ -2572,9 +2572,13 @@ window.renderBD = function() {
 function renderBdKpiProgress() {
   const el = document.getElementById('bd-kpi-progress');
   if(!el) return;
-  const hasTargets = Object.values(BD_TARGETS).some(v=>v>0);
+  const year = new Date().getFullYear();
+  document.getElementById('bd-kpi-title').textContent = `${year} Performance Progress`;
+  // Actuals restart on 1 January, so last year's targets are not shown against them.
+  const oldTargets = BD_TARGETS.year && BD_TARGETS.year !== year;
+  const hasTargets = !oldTargets && Object.entries(BD_TARGETS).some(([k,v])=>k!=='year' && v>0);
   if(!hasTargets) {
-    el.innerHTML='<div style="font-size:12px;color:var(--text-3);padding:8px 0">Set targets in the admin Business Development tab to see progress here</div>';
+    el.innerHTML=`<div style="font-size:12px;color:var(--text-3);padding:8px 0">${oldTargets ? `Targets for ${year} are not set yet` : 'Set targets in the admin Business Development tab to see progress here'}</div>`;
     return;
   }
 
@@ -2582,7 +2586,6 @@ function renderBdKpiProgress() {
   // Narrower than the old metrics-collection numbers on purpose: X Reach and TikTok
   // Engagement aren't available from Metricool's API at all (confirmed via live testing,
   // see docs/DATA_MODEL.md), so they're dropped rather than silently left frozen.
-  const year = new Date().getFullYear();
   function ytdMetricoolSum(seriesKey) {
     let sum = 0;
     for (let m = 1; m <= 12; m++) {
